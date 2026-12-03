@@ -1,0 +1,104 @@
+# ==========================================
+# BUILD OUTPUT
+# ==========================================
+bin/
+obj/
+.vs/
+[Bb]uild/
+[Dd]ebug/
+[Rr]elease/
+TestResults/
+*.user
+*.suo
+*.cache
+
+# ==========================================
+# .NET / VISUAL STUDIO
+# ==========================================
+*.dll
+*.pdb
+*.exe
+*.deps.json
+*.runtimeconfig.json
+artifacts/
+.nuget/
+
+# ==========================================
+# LOCAL DATABASES AND GENERATED LEDGERS
+# ==========================================
+backend/data/*.db
+backend/data/*.db-shm
+backend/data/*.db-wal
+backend/data/*.jsonl
+backend/data/*.lock
+!backend/data/.gitkeep
+
+# ==========================================
+# SECRETS AND LOCAL CONFIGURATION
+# ==========================================
+.env
+.env.*
+!.env.example
+secrets.json
+**/secrets.json
+appsettings.*.local.json
+appsettings.Development.json
+appsettings.Production.json
+*.key
+*.pem
+*.pfx
+*.p12
+
+# ==========================================
+# FRONTEND / NODE
+# ==========================================
+node_modules/
+dist/
+coverage/
+.npm/
+.eslintcache
+*.tsbuildinfo
+
+# ==========================================
+# PYTHON (IF USED FOR SUPPORTING SCRIPTS)
+# ==========================================
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ==========================================
+# IDE AND EDITOR
+# ==========================================
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# ==========================================
+# LOGS AND TEMPORARY FILES
+# ==========================================
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.bak
+
+# ==========================================
+# OS FILES
+# ==========================================
+desktop.ini
+$RECYCLE.BIN/
+
+# ==========================================
+# KEEP REQUIRED EMPTY DIRECTORIES
+# ==========================================
+!backend/data/.gitkeep

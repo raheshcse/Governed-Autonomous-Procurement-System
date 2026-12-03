@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Core depends on NOTHING: no NuGet packages and no project references. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Procurement.Core</RootNamespace>
+  </PropertyGroup>
+
+</Project>

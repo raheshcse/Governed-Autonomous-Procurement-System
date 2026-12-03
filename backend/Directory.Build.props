@@ -1,0 +1,13 @@
+<Project>
+  <!-- Shared settings for every project under backend/. -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Shown in the compiled assemblies' file properties. Namespaces and project file names keep the short "Procurement" prefix on purpose. -->
+    <Product>Governed Autonomous Procurement System</Product>
+    <Description>Chatbot-driven autonomous procurement agent with runtime governance (backend foundation).</Description>
+    <!-- Phase 2: warnings are NOT errors yet. We can tighten this once the build is known-good. -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

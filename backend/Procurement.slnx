@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Procurement.Core/Procurement.Core.csproj" />
+    <Project Path="src/Procurement.Infrastructure/Procurement.Infrastructure.csproj" />
+    <Project Path="src/Procurement.Api/Procurement.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Procurement.Infrastructure.Tests/Procurement.Infrastructure.Tests.csproj" />
+    <Project Path="tests/Procurement.Api.Tests/Procurement.Api.Tests.csproj" />
+  </Folder>
+</Solution>

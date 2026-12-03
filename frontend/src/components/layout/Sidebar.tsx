@@ -1,0 +1,78 @@
+import { Boxes, MessageSquare } from 'lucide-react';
+import { PRODUCT_NAME } from '../../config/app';
+
+export type View = 'chat' | 'catalogue';
+
+const PLANNED = ['Approvals', 'Orders', 'Audit trail'];
+
+export function BrandMark() {
+  return (
+    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true" focusable="false">
+      <rect width="32" height="32" rx="7" fill="#2b4fb8" />
+      <path d="M9 11h14l-1.6 9H10.6z M12 11V9.5a4 4 0 0 1 8 0V11" fill="none" stroke="#fff" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+interface Props {
+  view: View;
+  onViewChange: (view: View) => void;
+}
+
+/** Desktop navigation. On smaller screens the same view switch appears as tabs (see ViewTabs). */
+export function Sidebar({ view, onViewChange }: Props) {
+  return (
+    <aside className="sidebar" aria-label="Application">
+      <div className="sidebar__brand">
+        <BrandMark />
+        <span className="sidebar__name">{PRODUCT_NAME}</span>
+      </div>
+      <nav aria-label="Workspace views">
+        <ul className="nav">
+          <li>
+            <button type="button" className="nav__item" aria-current={view === 'chat' ? 'page' : undefined} onClick={() => onViewChange('chat')}>
+              <MessageSquare size={18} aria-hidden="true" /> Assistant
+            </button>
+          </li>
+          <li>
+            <button type="button" className="nav__item" aria-current={view === 'catalogue' ? 'page' : undefined} onClick={() => onViewChange('catalogue')}>
+              <Boxes size={18} aria-hidden="true" /> Catalogue
+            </button>
+          </li>
+        </ul>
+      </nav>
+      <div className="sidebar__planned">
+        <p className="sidebar__heading">Planned for later phases</p>
+        <ul>
+          {PLANNED.map((name) => (
+            <li key={name} className="planned-item">
+              {name}
+            </li>
+          ))}
+        </ul>
+        <p className="sidebar__note">Not available yet.</p>
+      </div>
+    </aside>
+  );
+}
+
+export function ViewTabs({ view, onViewChange }: Props) {
+  return (
+    <div className="view-tabs" role="tablist" aria-label="Workspace views">
+      {(['chat', 'catalogue'] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="tab"
+          id={`tab-${v}`}
+          aria-selected={view === v}
+          aria-controls={`panel-${v}`}
+          className="view-tabs__tab"
+          onClick={() => onViewChange(v)}
+        >
+          {v === 'chat' ? 'Assistant' : 'Catalogue'}
+        </button>
+      ))}
+    </div>
+  );
+}
