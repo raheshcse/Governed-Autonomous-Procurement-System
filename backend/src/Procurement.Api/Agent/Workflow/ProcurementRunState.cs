@@ -52,6 +52,9 @@ public sealed class ProcurementRunState
 
     public RunStatus Status { get; set; } = RunStatus.NoEligibleCandidates;
 
+    /// <summary>The cost centre the caller supplied, if any. Used only by governance; the agent workflow never reads it.</summary>
+    public string? CostCentreCode { get; set; }
+
     public string? UserMessage { get; set; }
 
     /// <summary>Set when the run could not finish. Safe to show to the user.</summary>

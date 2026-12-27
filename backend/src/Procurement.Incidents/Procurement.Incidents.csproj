@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Phase 7: incident records, their life cycle and the check of signed human decisions. It can verify a signature but cannot make one: it has no reference to AuditLedger.Signing. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Procurement.Incidents</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Procurement.Core\Procurement.Core.csproj" />
+    <ProjectReference Include="..\AuditLedger.Format\AuditLedger.Format.csproj" />
+  </ItemGroup>
+
+</Project>

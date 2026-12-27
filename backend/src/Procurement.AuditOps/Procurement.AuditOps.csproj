@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Operator commands for Phases 3, 5 and 7: set up a ledger, export the register, complete late records, handle incidents. A person runs it. The API and the agent cannot reach it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Procurement.AuditOps</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Procurement.Core\Procurement.Core.csproj" />
+    <ProjectReference Include="..\Procurement.Infrastructure\Procurement.Infrastructure.csproj" />
+    <ProjectReference Include="..\Procurement.AuditLedgerWriter\Procurement.AuditLedgerWriter.csproj" />
+    <ProjectReference Include="..\Procurement.Incidents\Procurement.Incidents.csproj" />
+    <ProjectReference Include="..\AuditLedger.Signing\AuditLedger.Signing.csproj" />
+  </ItemGroup>
+
+</Project>

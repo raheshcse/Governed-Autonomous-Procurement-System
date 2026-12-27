@@ -52,6 +52,13 @@ public sealed class ProcurementRunRequest
     /// <summary>Optional. Lets a follow-up message (an answer to a clarification question) continue the same request.</summary>
     [StringLength(64)]
     public string? ConversationId { get; init; }
+
+    /// <summary>
+    /// Optional. The cost centre the purchase would be charged to. Governance (PRE-01) needs it to check budget headroom. It is NEVER guessed:
+    /// when it is missing the budget evidence is unavailable and governance does not clear the recommendation.
+    /// </summary>
+    [StringLength(64)]
+    public string? CostCentreCode { get; init; }
 }
 
 /// <summary>The request after it was turned into structured fields. Null means "the user did not say".</summary>
@@ -120,7 +127,8 @@ public sealed record ProcurementRunResponse(
     IReadOnlyList<string> Assumptions,
     IReadOnlyList<string> Warnings,
     bool PurchaseOrderCreated,
-    string Notice);
+    string Notice,
+    ProposalGovernanceSummary? Governance = null);
 
 public static class RunNotices
 {

@@ -3,11 +3,15 @@ import userEvent from '@testing-library/user-event';
 import App from '../App';
 import { clarificationRun, mockApi } from './fixtures';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.location.hash = '';
+});
 
 async function renderApp(options?: Parameters<typeof mockApi>[0]) {
   const api = mockApi(options);
   render(<App />);
+  await screen.findByRole('button', { name: 'Sign out' }); // Phase 10: the application appears after the session check
   // Wait for the catalogue request to settle so no state update happens after the test body.
   await waitFor(() => expect(screen.queryByText('Loading catalogue…')).not.toBeInTheDocument());
   return api;
@@ -28,7 +32,7 @@ describe('app shell and industry selector', () => {
   it('calls the API under the same-origin /api path', async () => {
     const { calls } = await renderApp();
     await screen.findByText(/A4 copy paper/);
-    expect(calls.sort()).toEqual(['/api/categories', '/api/products', '/api/suppliers']);
+    expect(calls.sort()).toEqual(['/api/auth/session', '/api/categories', '/api/products', '/api/suppliers']);
   });
 
   it('filters the catalogue by industry and flags industries without data', async () => {

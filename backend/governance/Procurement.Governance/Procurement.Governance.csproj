@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Procurement.Governance: governance policies, VSL gates and evidence for the procurement system.
+       It owns the SuperSemantics.Vsl dependency and defines the provider interfaces that Infrastructure implements.
+       It must NEVER reference Procurement.Api, Procurement.Infrastructure, Entity Framework Core or SQLite
+       (enforced by GovernanceBoundaryTests). See README.md in this folder. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Procurement.Governance</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Shared domain vocabulary only (SupplierComplianceStatus, OrderStatus, Currency). Core has no dependencies, so this cannot create a cycle. -->
+    <ProjectReference Include="..\..\src\Procurement.Core\Procurement.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SuperSemantics.Vsl" Version="0.2.0" />
+  </ItemGroup>
+
+</Project>

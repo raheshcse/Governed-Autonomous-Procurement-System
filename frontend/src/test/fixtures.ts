@@ -1,3 +1,4 @@
+import type { Session } from '../auth/types';
 import type { CategoryDto, ProcurementRunResponse, ProductDto, ProposalOffer, SupplierDto } from '../api/types';
 
 export const suppliers: SupplierDto[] = [
@@ -73,6 +74,12 @@ export const clarificationRun: ProcurementRunResponse = {
   missingInformation: [{ field: 'quantity', question: 'How many units do you need?' }], proposal: null, warnings: [],
 };
 
+export const requesterSession: Session = {
+  stage: 'Full',
+  csrfToken: 'csrf-1',
+  user: { id: 'u-1', email: 'requester@example.test', role: 'Requester', scopes: [{ department: 'Manufacturing', costCentreCode: 'MFG-001', maxTransactionCents: null }] },
+};
+
 /**
  * Replaces fetch with a fake API that serves the fixtures. Pass failing=true to simulate an outage.
  * runs: what POST /api/procurement/runs answers (a run body, or { status, detail } for an error); posts records the request bodies.
@@ -83,6 +90,7 @@ export function mockApi(options: { failing?: boolean; status?: number; runs?: Pr
   const fake = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push(url);
+    if (url.endsWith('/api/auth/session')) return new Response(JSON.stringify(requesterSession), { status: 200 });
     if (url.endsWith('/api/procurement/runs')) {
       posts.push(JSON.parse(String(init?.body ?? '{}')));
       if (options.delayMs) await new Promise((resolve) => setTimeout(resolve, options.delayMs));

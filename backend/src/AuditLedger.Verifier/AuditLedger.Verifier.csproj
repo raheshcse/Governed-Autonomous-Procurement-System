@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Phase 4: a separate, read-only program. It may use the strict format and base .NET only: no VSL SDK, no writer, no signer, no database, no Procurement project. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AuditLedger.Verifier</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AuditLedger.Format\AuditLedger.Format.csproj" />
+  </ItemGroup>
+
+</Project>

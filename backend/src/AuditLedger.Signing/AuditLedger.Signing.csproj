@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Phase 6: the only project that touches PRIVATE keys. The API, the ledger writer, the verifier and the agent do not reference it (a test checks this). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>AuditLedger.Signing</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AuditLedger.Format\AuditLedger.Format.csproj" />
+  </ItemGroup>
+
+</Project>

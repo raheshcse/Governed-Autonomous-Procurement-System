@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Phase 10: human accounts, sessions and permissions. Used by the API and by the operator tool Procurement.IdentityAdmin.
+       ASP.NET Core Identity does the accounts work (UserManager, password hashing, lockout, authenticator codes) with its standard EF Core store. HumanUserStore changes only how the
+       authenticator secret and the recovery codes are written: the standard store would keep both as plain text. The AI agent does not use this project. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Procurement.Identity</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- 10.0.16 or newer: older versions have GHSA-47j5-f64q-w7xc. -->
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
+    <!-- For EF Core with SQLite and the rule where database files live. -->
+    <ProjectReference Include="..\Procurement.Infrastructure\Procurement.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

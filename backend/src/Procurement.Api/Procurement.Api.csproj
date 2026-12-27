@@ -10,6 +10,16 @@
   <ItemGroup>
     <ProjectReference Include="..\Procurement.Core\Procurement.Core.csproj" />
     <ProjectReference Include="..\Procurement.Infrastructure\Procurement.Infrastructure.csproj" />
+    <!-- Phases 3 and 7. Both are off unless configuration turns them on. There is deliberately no reference to AuditLedger.Signing: this process can never sign anything. -->
+    <ProjectReference Include="..\Procurement.AuditLedgerWriter\Procurement.AuditLedgerWriter.csproj" />
+    <ProjectReference Include="..\Procurement.Incidents\Procurement.Incidents.csproj" />
+    <!-- Phase 10: human accounts and sessions. -->
+    <ProjectReference Include="..\Procurement.Identity\Procurement.Identity.csproj" />
+    <ProjectReference Include="..\..\governance\Procurement.Governance\Procurement.Governance.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Procurement.AuditTrail.Tests" />
   </ItemGroup>
 
   <!-- Phase 5: Microsoft Agent Framework. Exact versions pinned; both are stable releases (dotnet-1.28.0, 2026-11-06)
@@ -18,10 +28,12 @@
     <PackageReference Include="Microsoft.Agents.AI" Version="1.28.0" />
     <PackageReference Include="Microsoft.Agents.AI.Workflows" Version="1.28.0" />
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" />
+    <PackageReference Include="SuperSemantics.Vsl" Version="0.2.0" />
+    <PackageReference Include="SuperSemantics.Vsl.AgentFramework" Version="0.2.0" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.10">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>

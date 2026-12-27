@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Phase 10: the operator tool for accounts. The only place where passwords are set. A person runs it on the computer that holds the identity database; the API and the agent cannot reach it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Procurement.IdentityAdmin</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\Procurement.Identity\Procurement.Identity.csproj" />
+  </ItemGroup>
+
+</Project>

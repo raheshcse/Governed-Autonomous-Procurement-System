@@ -1,9 +1,12 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Procurement.Api.Catalogue;
+using Procurement.Identity;
 
 namespace Procurement.Api.Controllers;
 
 [ApiController]
+[Authorize(Policies.ReadCatalogue)]
 [Route("api/categories")]
 public sealed class CategoriesController : ControllerBase
 {

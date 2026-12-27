@@ -1,8 +1,17 @@
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Procurement.Api.Agent;
 using Procurement.Api.Catalogue;
+using Procurement.Api.GovernanceAudit;
+using Procurement.Api.GovernanceAdapters;
+using Procurement.Api.Identity;
+using Procurement.Api.Operations;
+using Procurement.Governance.Execution;
+using Procurement.Governance.Providers;
+using Procurement.Infrastructure.Budget;
 using Procurement.Infrastructure.Persistence;
+using Procurement.Infrastructure.Stock;
 using Procurement.Infrastructure.Seeding;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,10 +28,32 @@ builder.Services.AddDbContext<ProcurementDbContext>((services, options) =>
 
 builder.Services.AddScoped<ICatalogueQueries, CatalogueQueries>();
 builder.Services.AddScoped<CatalogueSeeder>();
+builder.Services.AddScoped<BudgetSeeder>();
+builder.Services.AddScoped<StockReservationSeeder>();
+
+// Phase 6.3: the database-backed budget evidence provider. Governance owns the interface; Infrastructure implements it.
+builder.Services.TryAddSingleton<IGovernanceClock, SystemGovernanceClock>();
+builder.Services.TryAddScoped<IBudgetEvidenceProvider, DbBudgetEvidenceProvider>();
+
+// Phase 6.4: the database-backed stock and reservation evidence provider (same pattern, same lifetime as the DbContext).
+builder.Services.TryAddScoped<IStockEvidenceProvider, DbStockEvidenceProvider>();
+
+// Phase 6.5: the activated VSL procurement specification and the service that evaluates proposals through it (no endpoint).
+builder.Services.AddProcurementGovernance(builder.Configuration);
+
+// Phase 2: the governance decision register (its own SQLite file) and the audit recorder. The ledger writer (Phase 3) and incidents (Phase 7) are off by default.
+builder.Services.AddGovernanceAudit(builder.Configuration);
 
 // Phase 5: procurement agent (Microsoft Agent Framework). The OpenAI key comes only from user secrets or environment variables.
 builder.Services.AddProcurementAgent(builder.Configuration);
 builder.Services.AddProblemDetails();
+
+// Phase 10: human accounts, sessions, roles and scopes. Registered after the agent, because it keeps each person's half-finished requests apart.
+builder.Services.AddHumanSessions();
+builder.Services.AddScoped<CostCentreDirectory>();
+
+// Phase 9: health checks for operators. They read only.
+builder.Services.AddOperationalHealth();
 
 builder.Services
     .AddControllers()
@@ -32,8 +63,11 @@ builder.Services
 
 var app = builder.Build();
 
-// Unexpected errors become a plain problem response with no exception details.
-app.UseExceptionHandler();
+// Phase 9: names settings that are only meant for development, or refuses to start if that is asked for.
+ProductionSettings.Check(app.Configuration, app.Environment, app.Logger);
+
+// Unexpected errors become a plain problem response with no exception details. A request that the web server refuses (for example: too large) is the caller's mistake, not ours.
+app.UseExceptionHandler(new ExceptionHandlerOptions { StatusCodeSelector = ex => ex is BadHttpRequestException refused ? refused.StatusCode : StatusCodes.Status500InternalServerError });
 
 if (app.Services.GetRequiredService<IProcurementModel>().ConfigurationProblem is { } agentProblem)
 {
@@ -41,8 +75,13 @@ if (app.Services.GetRequiredService<IProcurementModel>().ConfigurationProblem is
 }
 
 await app.InitialiseDatabaseAsync();
+await app.InitialiseGovernanceAuditDatabaseAsync();
+await app.InitialiseIdentityDatabaseAsync();
+
+app.UseHumanSessions();
 
 app.MapControllers();
+app.MapOperationalHealth();
 
 app.Run();
 

@@ -1,10 +1,13 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Procurement.Api.Catalogue;
+using Procurement.Identity;
 
 namespace Procurement.Api.Controllers;
 
 [ApiController]
+[Authorize(Policies.ReadCatalogue)]
 [Route("api/products")]
 public sealed class ProductsController : ControllerBase
 {

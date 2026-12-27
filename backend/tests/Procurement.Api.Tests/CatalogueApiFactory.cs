@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Procurement.Api.Tests.Identity;
 
 namespace Procurement.Api.Tests;
 
@@ -23,6 +24,13 @@ public sealed class CatalogueApiFactory : WebApplicationFactory<Program>
             }));
     }
 
+    /// <summary>Phase 10: the application needs a signed-in Requester. The client signs in through the real endpoint.</summary>
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+        TestSignIn.AsRequester(this, client);
+    }
+
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
@@ -31,6 +39,10 @@ public sealed class CatalogueApiFactory : WebApplicationFactory<Program>
             try
             {
                 File.Delete(_databasePath);
+                foreach (var other in new[] { ".identity.db", ".governance-audit.db" })
+                {
+                    File.Delete(Path.Combine(Path.GetDirectoryName(_databasePath)!, Path.GetFileNameWithoutExtension(_databasePath) + other));
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Phases 5 and 6: a separate program for checkpoints, attestations and the public-key registry. It reads the ledger and never writes it. No VSL SDK, no writer, no database, no Procurement project. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AuditLedger.Custodian</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AuditLedger.Format\AuditLedger.Format.csproj" />
+    <ProjectReference Include="..\AuditLedger.Signing\AuditLedger.Signing.csproj" />
+  </ItemGroup>
+
+</Project>

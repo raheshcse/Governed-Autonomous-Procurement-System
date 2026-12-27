@@ -25,6 +25,10 @@ public class ProcurementDbContext : DbContext
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<SimulatedExecution> SimulatedExecutions => Set<SimulatedExecution>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+    public DbSet<BudgetAllocation> BudgetAllocations => Set<BudgetAllocation>();
+    public DbSet<BudgetCommitment> BudgetCommitments => Set<BudgetCommitment>();
+    public DbSet<StockReservation> StockReservations => Set<StockReservation>();
+    public DbSet<StockReservationCheckpoint> StockReservationCheckpoints => Set<StockReservationCheckpoint>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

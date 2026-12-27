@@ -17,6 +17,7 @@ public static class ProcurementAgentServiceCollectionExtensions
         services.AddSingleton<IProcurementModel>(sp => problem is null
             ? new MafProcurementModel(ChatClientFactory.CreateOpenAi(options.Model, apiKey!), options, sp.GetService<ILogger<MafProcurementModel>>())
             : new UnconfiguredProcurementModel(problem));
+        services.AddScoped<IProposalGovernanceGate, ProposalGovernanceGate>();
         services.AddScoped<IProcurementRunService, ProcurementRunService>();
         return services;
     }

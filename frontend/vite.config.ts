@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config';
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '');
-  const apiTarget = env.VITE_DEV_PROXY_TARGET || 'http://localhost:5187';
+  const apiTarget = env.VITE_DEV_PROXY_TARGET || 'http://localhost:5000';
   const proxy = { '/api': { target: apiTarget, changeOrigin: true } };
 
   return {

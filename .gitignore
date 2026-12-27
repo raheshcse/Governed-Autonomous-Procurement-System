@@ -102,3 +102,43 @@ $RECYCLE.BIN/
 # KEEP REQUIRED EMPTY DIRECTORIES
 # ==========================================
 !backend/data/.gitkeep
+
+# ==========================================
+# PUBLICATION: KEPT ON THIS COMPUTER, NOT IN GIT
+# ==========================================
+# Internal reports, design documents and evidence
+/docs/
+backend/governance/Procurement.Governance/README.md
+# Verification scripts and their output
+/summary.txt
+/verify-test.txt
+/verify-phase10-windows.ps1
+*.trx
+# Working archives
+/Claude outputs/
+*.zip
+# Learning and investigation code, not part of the application (delete a line to publish it)
+backend/samples/
+backend/tools/VerbaLedgerCompatibility/
+
+# Databases and backups anywhere
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.db.*
+*.sqlite
+*.sqlite3
+*.backup
+
+# Ledger, audit and key files
+*.jsonl
+*.jsonl.*
+identity-keys/
+
+# Certificates and local configuration
+*.cer
+*.crt
+*.snk
+appsettings.Local.json
+*.secrets.json

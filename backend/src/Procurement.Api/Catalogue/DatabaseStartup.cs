@@ -36,6 +36,20 @@ public static class DatabaseStartup
             logger.LogInformation(
                 "Sample catalogue seeding finished. Added: {Suppliers} suppliers, {Categories} categories, {Definitions} attribute definitions, {Products} products.",
                 result.SuppliersAdded, result.CategoriesAdded, result.AttributeDefinitionsAdded, result.ProductsAdded);
+
+            // Phase 6.3: demonstration budget allocations and commitments (insert-only, never overwrites).
+            var budgetSeeder = scope.ServiceProvider.GetRequiredService<BudgetSeeder>();
+            var budgetResult = await budgetSeeder.SeedAsync();
+            logger.LogInformation(
+                "Demonstration budget seeding finished. Added: {Allocations} allocations, {Commitments} commitments.",
+                budgetResult.AllocationsAdded, budgetResult.CommitmentsAdded);
+
+            // Phase 6.4: SIMULATED demonstration stock reservations on existing products (insert-only, never overwrites).
+            var stockSeeder = scope.ServiceProvider.GetRequiredService<StockReservationSeeder>();
+            var stockResult = await stockSeeder.SeedAsync();
+            logger.LogInformation(
+                "Demonstration stock reservation seeding finished. Added: {Checkpoints} checkpoints, {Reservations} reservations ({Missing} demo products not found).",
+                stockResult.CheckpointsAdded, stockResult.ReservationsAdded, stockResult.ProductsNotFound);
         }
     }
 }

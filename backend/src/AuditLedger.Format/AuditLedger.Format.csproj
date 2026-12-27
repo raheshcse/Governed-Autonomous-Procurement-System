@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Phase 3 to 6: the strict ledger reader, the hash rules and the PUBLIC-key evidence rules. It depends on NOTHING: no NuGet package, no VSL SDK, no Procurement project.
+       It never signs, never opens a ledger for writing and holds no private key. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>AuditLedger.Format</RootNamespace>
+  </PropertyGroup>
+
+</Project>

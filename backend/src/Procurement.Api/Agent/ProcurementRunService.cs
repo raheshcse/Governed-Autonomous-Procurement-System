@@ -28,14 +28,17 @@ public sealed class ProcurementRunService : IProcurementRunService
     private readonly ProcurementAgentOptions _options;
     private readonly IConversationContextStore _store;
     private readonly ILogger _logger;
+    private readonly IProposalGovernanceGate? _governance;
 
     public ProcurementRunService(
         ICatalogueQueries queries,
         IProcurementModel model,
         ProcurementAgentOptions options,
         IConversationContextStore store,
-        ILogger<ProcurementRunService>? logger = null)
+        ILogger<ProcurementRunService>? logger = null,
+        IProposalGovernanceGate? governance = null)
     {
+        _governance = governance;
         _logger = (ILogger?)logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
         _queries = queries;
         _model = model;
@@ -59,7 +62,10 @@ public sealed class ProcurementRunService : IProcurementRunService
         var previous = _store.Get(conversationId, industry.Code);
 
         var toolbox = new CatalogueToolbox(_queries, industry, _options.MaxToolCalls);
-        var state = new ProcurementRunState(Guid.NewGuid().ToString("N"), conversationId, message, industry, previous, toolbox);
+        var state = new ProcurementRunState(Guid.NewGuid().ToString("N"), conversationId, message, industry, previous, toolbox)
+        {
+            CostCentreCode = request.CostCentreCode,
+        };
 
         var finished = await ExecuteAsync(state, cancellationToken);
 
@@ -77,7 +83,40 @@ public sealed class ProcurementRunService : IProcurementRunService
             _store.Remove(conversationId);
         }
 
-        return ToResponse(finished);
+        // Governance runs AFTER the agent finished and AFTER the backend validated and priced the proposal. It only reads; it cannot approve or order.
+        var governance = await EvaluateGovernanceAsync(finished, cancellationToken);
+        return ToResponse(finished, governance);
+    }
+
+    /// <summary>
+    /// Only a ready recommendation is governed. No gate registered means "not cleared" (fail closed), never "cleared".
+    /// The result is reported next to the recommendation; the workflow status is not changed, and nothing is approved or created either way.
+    /// </summary>
+    private async Task<ProposalGovernanceSummary?> EvaluateGovernanceAsync(ProcurementRunState finished, CancellationToken cancellationToken)
+    {
+        if (finished.Status != RunStatus.ProposalReady || finished.Proposal is null)
+        {
+            return null;
+        }
+
+        if (_governance is null)
+        {
+            return ProposalGovernanceGate.NotEvaluated();
+        }
+
+        try
+        {
+            return await _governance.EvaluateAsync(finished, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError("Governance gate failed for run {RunId} ({ErrorType}); the recommendation is not cleared.", finished.RunId, ex.GetType().Name);
+            return ProposalGovernanceGate.NotEvaluated("Error");
+        }
     }
 
     private async Task<ProcurementRunState> ExecuteAsync(ProcurementRunState state, CancellationToken cancellationToken)
@@ -127,12 +166,17 @@ public sealed class ProcurementRunService : IProcurementRunService
         return new ProcurementModelException(ModelFailureKind.ProviderUnavailable, WorkflowFailedMessage, cause);
     }
 
-    private static ProcurementRunResponse ToResponse(ProcurementRunState s)
+    private static ProcurementRunResponse ToResponse(ProcurementRunState s, ProposalGovernanceSummary? governance)
     {
         var warnings = new List<string>(s.Warnings);
         if (s.Request is not null && s.Status is RunStatus.ProposalReady or RunStatus.NoEligibleCandidates)
         {
             warnings.AddRange(MissingInformationDetector.OptionalGaps(s.Request));
+        }
+
+        if (governance is { Cleared: false })
+        {
+            warnings.Add("Governance did not clear this recommendation. See the governance result before acting on it.");
         }
 
         return new ProcurementRunResponse(
@@ -151,6 +195,7 @@ public sealed class ProcurementRunService : IProcurementRunService
             s.Assumptions.Distinct().ToList(),
             warnings.Distinct().ToList(),
             PurchaseOrderCreated: false,
-            RunNotices.NoOrder);
+            RunNotices.NoOrder,
+            governance);
     }
 }
