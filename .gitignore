@@ -117,9 +117,6 @@ backend/governance/Procurement.Governance/README.md
 # Working archives
 /Claude outputs/
 *.zip
-# Learning and investigation code, not part of the application (delete a line to publish it)
-backend/samples/
-backend/tools/VerbaLedgerCompatibility/
 
 # Databases and backups anywhere
 *.db
@@ -134,6 +131,7 @@ backend/tools/VerbaLedgerCompatibility/
 # Ledger, audit and key files
 *.jsonl
 *.jsonl.*
+!backend/tools/VerbaLedgerCompatibility/fixtures/*.jsonl.b64
 identity-keys/
 
 # Certificates and local configuration

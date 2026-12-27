@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- An isolated learning sample. It is NOT part of Procurement.slnx and nothing in src/ references it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>VslGovernanceDemo</RootNamespace>
+    <!-- Using a deprecated VSL API (AssuranceBasis, AssuranceLevel) raises CS0618. Make that a build error here. -->
+    <WarningsAsErrors>$(WarningsAsErrors);CS0618</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Only the core package. The Microsoft Agent Framework adapter (SuperSemantics.Vsl.AgentFramework) is deliberately not used yet. -->
+    <PackageReference Include="SuperSemantics.Vsl" Version="0.2.0" />
+  </ItemGroup>
+
+</Project>

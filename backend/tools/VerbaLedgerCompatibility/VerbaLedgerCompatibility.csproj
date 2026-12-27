@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Phase 1A compatibility harness for SuperSemantics.Vsl 0.2.0. Not part of Procurement.slnx and not referenced by the application.
+       It works only in a new temporary folder. It never opens the sample ledger or any project data. See README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>VerbaLedgerCompatibility</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="fixtures/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SuperSemantics.Vsl" Version="0.2.0" />
+  </ItemGroup>
+
+</Project>
