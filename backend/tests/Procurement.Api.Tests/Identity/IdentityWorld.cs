@@ -27,6 +27,9 @@ internal sealed class IdentityWorld : WebApplicationFactory<Program>
 
     public MovableClock Clock { get; } = new();
 
+    /// <summary>Further service changes a test wants to make.</summary>
+    public List<Action<IServiceCollection>> ServiceChanges { get; } = [];
+
     public List<string> Logs { get; } = [];
 
     /// <summary>The password of every account made by <see cref="AddAsync"/>.</summary>
@@ -52,6 +55,7 @@ internal sealed class IdentityWorld : WebApplicationFactory<Program>
             }
 
             s.AddSingleton<IProcurementModel>(Model);
+            ServiceChanges.ForEach(change => change(s));
         });
     }
 

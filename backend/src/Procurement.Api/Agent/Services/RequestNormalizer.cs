@@ -71,11 +71,7 @@ public static class MissingInformationDetector
     public static IReadOnlyList<string> OptionalGaps(NormalizedRequest request)
     {
         var gaps = new List<string>();
-        if (request.BudgetCents is null)
-        {
-            gaps.Add("No budget was given, so the budget check was not applied.");
-        }
-
+        // A missing spending limit is not reported here: it would read as if no budget were checked. The cost centre's budget is checked in every case (OrganisationalBudgetCheck).
         if (string.IsNullOrWhiteSpace(request.DeliveryLocation))
         {
             gaps.Add("No delivery location was given.");

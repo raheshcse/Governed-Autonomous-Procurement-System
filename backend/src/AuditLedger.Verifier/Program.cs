@@ -10,9 +10,17 @@ const string usage = """
       [--checkpoints FILE] [--register-export FILE] [--predecessor FILE --predecessor-sha256 HASH]
       [--authenticity --registry FILE --root KEYID --attestations FILE [--attestation-checkpoints FILE]]
       [--grace-seconds N] [--reread-ms N]
+
+    AuditLedger.Verifier orders: checks the order evidence ledger against its signed checkpoint. It only reads, and it needs no secret.
+      --ledger FILE --checkpoint FILE --public-key FILE --key KEYID [--known-tip SEQUENCE:HASH]
     """;
 try
 {
+    if (args is ["orders", ..])
+    {
+        return CheckOrders(args[1..]);
+    }
+
     var o = new Dictionary<string, string>(StringComparer.Ordinal);
     var known = new HashSet<string> { "--ledger-id", "--ledger", "--profile", "--reports", "--checkpoints", "--register-export", "--registry", "--root", "--attestations", "--attestation-checkpoints", "--predecessor", "--predecessor-sha256", "--grace-seconds", "--reread-ms" };
     for (var i = 0; i < args.Length; i++)
@@ -93,18 +101,64 @@ try
 
     Console.WriteLine(VerificationReport.Statement);
     Console.WriteLine("Report: " + saved);
-    return report.Overall switch
-    {
-        VerificationStatus.Valid => 0,
-        VerificationStatus.Invalid => 10,
-        VerificationStatus.CheckpointMismatch => 11,
-        VerificationStatus.Incomplete => 12,
-        VerificationStatus.Unavailable => 13,
-        _ => 14,
-    };
+    return ExitCode(report.Overall);
 }
 catch (Exception ex)
 {
     Console.Error.WriteLine($"The verifier failed ({ex.GetType().Name}). This run gives no result.");
     return 70;
+}
+
+static int ExitCode(VerificationStatus status) => status switch
+{
+    VerificationStatus.Valid => 0,
+    VerificationStatus.Invalid => 10,
+    VerificationStatus.CheckpointMismatch => 11,
+    VerificationStatus.Incomplete => 12,
+    VerificationStatus.Unavailable => 13,
+    _ => 14,
+};
+
+static int CheckOrders(string[] args)
+{
+    var o = new Dictionary<string, string>(StringComparer.Ordinal);
+    string[] needed = ["--ledger", "--checkpoint", "--public-key", "--key"];
+    for (var i = 0; i < args.Length; i += 2)
+    {
+        if (i + 1 >= args.Length || !(needed.Contains(args[i]) || args[i] == "--known-tip") || !o.TryAdd(args[i], args[i + 1]))
+        {
+            Console.Error.WriteLine(usage);
+            return 2;
+        }
+    }
+
+    (long, string)? known = null;
+    if (o.TryGetValue("--known-tip", out var tip))
+    {
+        var parts = tip.Split(':');
+        if (parts.Length != 2 || !long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var sequence) || !Hashing.IsHash(parts[1]))
+        {
+            Console.Error.WriteLine(usage);
+            return 2;
+        }
+
+        known = (sequence, parts[1]);
+    }
+
+    if (needed.Any(n => !o.ContainsKey(n)) || !Hashing.IsHash(o["--key"]))
+    {
+        Console.Error.WriteLine(usage);
+        return 2;
+    }
+
+    var result = OrderLedgerCheck.Run(new OrderLedgerRequest(Path.GetFullPath(o["--ledger"]), Path.GetFullPath(o["--checkpoint"]), Path.GetFullPath(o["--public-key"]), o["--key"], known));
+    Console.WriteLine($"Status: {result.Status.Wire()}{(result.Problem is null ? string.Empty : "   Problem: " + result.Problem)}");
+    Console.WriteLine($"Entries: {result.Entries}. Signed checkpoint at sequence: {result.CheckpointSequence?.ToString(CultureInfo.InvariantCulture) ?? "none"}.");
+    if (result.Status == VerificationStatus.Valid && result.Entries > 0)
+    {
+        Console.WriteLine($"Keep this line away from the server and give it to the next check: --known-tip {result.Entries - 1}:{result.TipHash}");
+    }
+
+    Console.WriteLine("This checks the ledger against its checkpoint. It does not compare it with the orders in the database.");
+    return ExitCode(result.Status);
 }

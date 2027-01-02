@@ -1,0 +1,95 @@
+/* Orders, evidence and governance. */
+.order-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2) var(--s5);
+}
+
+.order-head__total {
+  font-size: var(--text-xl);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget {
+  display: grid;
+  gap: 6px;
+}
+
+.budget > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  font-variant-numeric: tabular-nums;
+}
+
+.budget dt {
+  color: var(--ink-soft);
+}
+
+.budget__sum {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  font-weight: 650;
+}
+
+.budget__sum dt {
+  color: inherit;
+}
+
+.snapshot {
+  max-height: 340px;
+  overflow: auto;
+  padding: var(--s3);
+  border-radius: var(--radius-sm);
+  background: var(--canvas);
+  font-family: var(--font-code);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* ---------- Governance Centre ---------- */
+.gates {
+  display: grid;
+}
+
+.gate {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+  gap: var(--s1) var(--s4);
+  padding: var(--s3) 0;
+}
+
+.gate + .gate {
+  border-top: 1px solid var(--line);
+}
+
+.gate__code {
+  font-weight: 650;
+  color: var(--forest);
+}
+
+.gate__failed {
+  text-align: right;
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+.gate__formula {
+  margin-top: var(--s1);
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+@media (max-width: 720px) {
+  .gate {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gate__failed {
+    text-align: left;
+  }
+}

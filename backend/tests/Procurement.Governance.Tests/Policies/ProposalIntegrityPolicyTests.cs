@@ -1,6 +1,8 @@
 using System.Text.Json;
+using Procurement.Governance.Execution;
 using Procurement.Governance.Models;
 using Procurement.Governance.Policies;
+using Procurement.Governance.Specifications;
 using static Procurement.Governance.Tests.GovernanceTestData;
 
 namespace Procurement.Governance.Tests.Policies;
@@ -190,5 +192,58 @@ public class ProposalIntegrityPolicyTests
         Assert.True(result.HasFinding("integrity.canonicalisation_failed"));
         Assert.Null(result.TerminalState);
         Assert.Equal("(not computed)", result.Evidence["currentHash"]);
+    }
+
+    // ---------- one proposal, one order ----------
+
+    private static GovernanceCandidate UsedBy(EvidenceResult<ProposalUseEvidence> use) => Candidate(bundle: Bundle(Proposal()) with { ProposalUse = use });
+
+    [Fact]
+    public void A_proposal_that_already_has_an_order_is_denied_and_the_order_is_named()
+    {
+        var result = Policy.Evaluate(UsedBy(Avail(Use(Proposal(), "PO-000002"))));
+
+        Assert.Equal(PolicyOutcome.Denied, result.Outcome);
+        var finding = Assert.Single(result.Findings);
+        Assert.Equal(ProposalIntegrityPolicy.AlreadyOrdered, finding.Code);
+        Assert.Contains("PO-000002", finding.Message);
+        Assert.Equal("PO-000002", result.Evidence["otherOrders"]);
+        Assert.Null(result.TerminalState);
+    }
+
+    public static IEnumerable<object[]> UseThatSaysNothing() =>
+    [
+        ["not collected", Missing<ProposalUseEvidence>()],
+        ["orders unknown", Avail(new ProposalUseEvidence(Meta(), "run-1", null))],
+        ["about another proposal", Avail(new ProposalUseEvidence(Meta(), "run-2", []))],
+        ["no metadata", Avail(new ProposalUseEvidence(null, "run-1", []))],
+        ["no source", Avail(new ProposalUseEvidence(Meta(source: ""), "run-1", []))],
+        ["old", Avail(new ProposalUseEvidence(Meta(TimeSpan.FromMinutes(6)), "run-1", []))],
+        ["from the future", Avail(new ProposalUseEvidence(Meta(TimeSpan.FromMinutes(-6)), "run-1", []))],
+    ];
+
+    [Theory]
+    [MemberData(nameof(UseThatSaysNothing))]
+    public void Unknown_use_is_never_taken_as_no_order(string what, EvidenceResult<ProposalUseEvidence> use)
+    {
+        var result = Policy.Evaluate(UsedBy(use));
+
+        Assert.True(result.Outcome == PolicyOutcome.InsufficientEvidence, what);
+        Assert.Equal("integrity.proposal_use_unknown", Assert.Single(result.Findings).Code);
+    }
+
+    [Fact]
+    public async Task In_the_active_specification_a_duplicate_fails_the_integrity_invariant_and_nothing_else()
+    {
+        var spec = await ProcurementGovernanceSpecification.CreateActivatedAsync(Options());
+        var service = new ProcurementGovernanceService(spec, Options(), new GovernanceEvidenceCollector(new FixedClock(Now)));
+
+        var first = await service.EvaluateAsync(Candidate());
+        var again = await service.EvaluateAsync(UsedBy(Avail(Use(Proposal(), "PO-000002"))));
+
+        Assert.Equal(GovernanceDecisionKind.Allowed, first.Kind);
+        Assert.Equal(GovernanceDecisionKind.Denied, again.Kind);
+        Assert.Equal("INV-03", Assert.Single(again.FailedConditions).Code);
+        Assert.Contains("one purchase order only", spec.Invariants.Single(i => i.Name == GovernancePolicyNames.ProposalIntegrity).Description);
     }
 }

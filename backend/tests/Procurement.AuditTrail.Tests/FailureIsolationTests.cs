@@ -11,6 +11,7 @@ using Procurement.Api.Agent;
 using Procurement.Api.Tests.Agent;
 using Procurement.Core.Audit;
 using Procurement.Incidents;
+using Procurement.Api.Tests.Identity;
 
 namespace Procurement.AuditTrail.Tests;
 
@@ -76,7 +77,8 @@ public class FailureIsolationTests
     {
         var response = await client.PostAsJsonAsync("/api/procurement/runs", new { message = "I need 1 item", industryCode = "general", costCentreCode = "MFG-001" });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("governance").Clone();
+        var answer = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        return (await RecordedRun.WithAsync(TestSignIn.ApplicationOf(client), answer)).GetProperty("governance").Clone();
     }
 
     /// <summary>Everything governance said, without the audit object and without values that differ on every run.</summary>
@@ -252,10 +254,24 @@ public class FailureIsolationTests
     }
 
     [Fact]
-    public void No_endpoint_about_incidents_ledgers_or_approval_exists()
+    public void No_endpoint_about_incidents_or_that_writes_a_ledger_exists()
     {
-        var routes = typeof(Procurement.Api.Controllers.ProcurementRunsController).Assembly.GetTypes().Where(t => t.Name.EndsWith("Controller", StringComparison.Ordinal)).Select(t => t.Name).Order().ToArray();
-        // Phase 10 added accounts, sign-in and the identity events. None of them is about incidents, ledgers or approval.
-        Assert.Equal(["AccountsController", "AuthController", "CategoriesController", "ProcurementRunsController", "ProductsController", "SecurityEventsController", "SuppliersController"], routes);
+        var assembly = typeof(Procurement.Api.Controllers.ProcurementRunsController).Assembly;
+        var routes = assembly.GetTypes().Where(t => t.Name.EndsWith("Controller", StringComparison.Ordinal)).Select(t => t.Name).Order().ToArray();
+        // Phase 10 added accounts, sign-in and identity events. Phases 11 and 12 added orders and their evidence/report. Ledger Events adds only read routes.
+        // Conversation history keeps the Requester's own chats and touches no incident and no ledger.
+        Assert.Equal(
+            ["AccountsController", "AssistantConversationsController", "AuthController", "CategoriesController", "ComplianceReportController", "GovernanceController", "LedgerEventsController", "OrdersController",
+             "ProcurementRunsController", "ProductsController", "RecommendationsController", "SecurityEventsController", "SuppliersController"],
+            routes);
+
+        var ledgerActions = assembly.GetType("Procurement.Api.Controllers.LedgerEventsController")!
+            .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly);
+        Assert.Equal(["Get", "List"], ledgerActions.Select(m => m.Name).Order()); // the list and the detail of one event
+        var governanceActions = assembly.GetType("Procurement.Api.Controllers.GovernanceController")!
+            .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly);
+        Assert.Equal(["Get"], governanceActions.Select(m => m.Name)); // the Governance Centre: one answer, nothing to change
+        Assert.All(ledgerActions.Concat(governanceActions), m => Assert.IsType<Microsoft.AspNetCore.Mvc.HttpGetAttribute>(
+            Assert.Single(m.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute), inherit: true)))); // reading only, and nothing beside it
     }
 }

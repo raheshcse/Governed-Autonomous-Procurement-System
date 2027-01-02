@@ -96,6 +96,18 @@ public sealed record StockReservationEvidence(
     string? UnitOfMeasure = null);
 
 /// <summary>
+/// Whether this very proposal was already used for a purchase order. It is about the proposal's own identity (the id of the saved recommendation), never about its product,
+/// supplier or requester: a new recommendation for the same product is a different proposal.
+/// </summary>
+/// <param name="Metadata">Source and observation time.</param>
+/// <param name="ProposalId">Echo of the proposal the answer is about (<see cref="GovernanceProposal.RunId"/>).</param>
+/// <param name="OtherOrderNumbers">The orders already made from it, whatever their status, without the order that is being evaluated. Null means unknown.</param>
+public sealed record ProposalUseEvidence(
+    EvidenceMetadata? Metadata,
+    string? ProposalId,
+    IReadOnlyList<string>? OtherOrderNumbers);
+
+/// <summary>
 /// Evidence that was either obtained or could not be obtained. "Could not be obtained" (no provider configured, the provider
 /// returned nothing, or the provider failed) is a normal, explicit state, never a default value, so policies fail closed on it.
 /// </summary>
@@ -137,6 +149,9 @@ public sealed record GovernanceEvidenceBundle(
     EvidenceResult<StockOnHandEvidence> StockOnHand,
     EvidenceResult<StockReservationEvidence> StockReservations)
 {
+    /// <summary>Whether the proposal was already used for an order. Unknown until the collector sets it, so INV-03 fails closed when nobody asked.</summary>
+    public EvidenceResult<ProposalUseEvidence> ProposalUse { get; init; } = EvidenceResult<ProposalUseEvidence>.Unavailable("Proposal use: not collected.");
+
     /// <summary>A bundle in which nothing could be obtained. Every policy fails closed on it.</summary>
     public static GovernanceEvidenceBundle Unavailable(string reason) => new(
         EvidenceResult<SupplierEligibilityEvidence>.Unavailable(reason),

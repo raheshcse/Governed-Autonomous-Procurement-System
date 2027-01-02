@@ -72,7 +72,20 @@ internal sealed class TrailWorld : IAsyncDisposable
 
     public string IncidentsPath => Path.Combine(Folder, "incidents", "incidents.jsonl");
 
-    public byte[] LedgerBytes => File.ReadAllBytes(LedgerPath);
+    /// <summary>
+    /// The ledger as it is now, also while a writer has it open, as the program itself reads it (<see cref="LedgerScan"/>). File.ReadAllBytes would not allow other writers, and
+    /// Windows then refuses it with "being used by another process".
+    /// </summary>
+    public byte[] LedgerBytes
+    {
+        get
+        {
+            using var stream = new FileStream(LedgerPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var copy = new MemoryStream();
+            stream.CopyTo(copy);
+            return copy.ToArray();
+        }
+    }
 
     public LedgerScan Scan() => LedgerScan.Read(LedgerBytes);
 

@@ -271,7 +271,9 @@ public class RuntimeVerificationTests
                 await Task.Delay(Timeout.Infinite, cancellationToken);
             }
 
-            throw how == "authentication" ? new UnauthorizedAccessException($"401 Incorrect API key provided: {Secret}") : new HttpRequestException($"no route to provider.example ({Secret})");
+            throw how == "authentication"
+                ? new HttpRequestException($"401 Incorrect API key provided: {Secret}", null, HttpStatusCode.Unauthorized)
+                : new HttpRequestException($"no route to provider.example ({Secret})");
         }
 
         public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -281,6 +283,35 @@ public class RuntimeVerificationTests
         public void Dispose()
         {
         }
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, "authentication_failed")]
+    [InlineData(HttpStatusCode.Forbidden, "access_denied")]
+    [InlineData(HttpStatusCode.NotFound, "model_or_endpoint_not_found")]
+    [InlineData(HttpStatusCode.TooManyRequests, "quota_or_rate_limited")]
+    [InlineData(HttpStatusCode.BadGateway, "openai_service_error")]
+    public void Provider_diagnostics_classify_http_failures_through_wrappers_without_copying_error_text(HttpStatusCode status, string category)
+    {
+        var secret = "response text that must stay private";
+        var exception = new AggregateException(new InvalidOperationException("wrapper", new HttpRequestException(secret, null, status)));
+
+        var diagnostic = ProviderFailureDiagnostics.Describe(exception);
+
+        Assert.Equal(category, diagnostic.Category);
+        Assert.Equal((int)status, diagnostic.Status);
+        Assert.Equal(nameof(HttpRequestException), diagnostic.ExceptionType);
+        Assert.DoesNotContain(secret, diagnostic.Category, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Provider_diagnostics_call_a_missing_answer_a_network_problem_also_as_the_real_client_reports_it()
+    {
+        // The real OpenAI client wraps a failed connection in its own exception, with the status 0.
+        static (string, int?, string) Describe(HttpRequestException cause) => ProviderFailureDiagnostics.Describe(new System.ClientModel.ClientResultException("private text", null, cause));
+
+        Assert.Equal(("network_or_proxy_error", null, "ClientResultException"), Describe(new HttpRequestException(HttpRequestError.NameResolutionError, "private text")));
+        Assert.Equal(("network_or_proxy_error", null, "ClientResultException"), Describe(new HttpRequestException(HttpRequestError.ProxyTunnelError, "private text", null, HttpStatusCode.Forbidden)));
     }
 
     [Theory]
@@ -302,6 +333,15 @@ public class RuntimeVerificationTests
         Assert.DoesNotContain("provider.example", text);
         Assert.DoesNotContain(host.Logs, l => l.Text.Contains(Secret, StringComparison.Ordinal));
         Assert.Contains(host.Logs, l => l.Level == LogLevel.Warning && l.Text.Contains("AI call failed", StringComparison.Ordinal)); // an operator can still see that it happened
+        if (how == "authentication")
+        {
+            Assert.Contains(host.Logs, l => l.Text.Contains("authentication_failed", StringComparison.Ordinal) && l.Text.Contains("HTTP status 401", StringComparison.Ordinal));
+        }
+        else if (how == "unreachable")
+        {
+            Assert.Contains(host.Logs, l => l.Text.Contains("network_or_proxy_error", StringComparison.Ordinal));
+        }
+
         Assert.Empty(await w.Register().ListAsync(CancellationToken.None));
         Assert.Empty(w.LedgerBytes);
         Assert.Equal(GovernedHost.NoTraces, await host.OrderTracesAsync());
@@ -310,7 +350,7 @@ public class RuntimeVerificationTests
     // ---------- RT-NEG-12 and the boundaries ----------
 
     [Fact]
-    public async Task RT_NEG_12_The_application_has_one_operation_that_changes_anything_and_it_is_governed()
+    public async Task RT_NEG_12_Every_operation_that_changes_anything_is_named_here()
     {
         await using var w = new TrailWorld();
         await using var host = new GovernedHost(w);
@@ -319,19 +359,25 @@ public class RuntimeVerificationTests
             .Select(e => $"{string.Join(',', e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["ANY"])} {e.RoutePattern.RawText}").Distinct().Where(e => !e.StartsWith("GET ", StringComparison.Ordinal)).Order().ToArray();
 
         // A new operation must be added here on purpose, together with its own governance check.
-        // Phase 10: sign-in and accounts change identity data only. The one operation about procurement is still the governed run, and nothing approves, orders or pays.
+        // Phase 10: sign-in and accounts change identity data only.
+        // Phases 11 and 12 (owner decision): orders are submitted, decided by a person, and executed as a simulation only. Their rules are tested in Procurement.Api.Tests/Orders.
+        // Conversation history: a Requester creates, fills and deletes only their own chats. Ownership, roles and "orders and evidence stay" are tested in Procurement.Api.Tests.
+        // Nothing pays, and nothing contacts a supplier.
         Assert.Equal(
-            ["ANY /health/live", "ANY /health/ready", "POST api/admin/accounts", "POST api/admin/accounts/{id}/disable", "POST api/admin/accounts/{id}/enable", "POST api/admin/accounts/{id}/end-sessions",
+            ["ANY /health/live", "ANY /health/ready", "DELETE api/assistant/conversations", "DELETE api/assistant/conversations/{conversationId}", "POST api/admin/accounts", "POST api/admin/accounts/{id}/disable", "POST api/admin/accounts/{id}/enable", "POST api/admin/accounts/{id}/end-sessions",
              "POST api/admin/accounts/{id}/scopes", "POST api/admin/accounts/{id}/scopes/remove", "POST api/admin/accounts/{id}/unlock",
+             "POST api/assistant/conversations", "POST api/assistant/conversations/{conversationId}/offline-turns",
              "POST api/auth/login", "POST api/auth/logout", "POST api/auth/password",
+             "POST api/orders", "POST api/orders/{id:int}/approve", "POST api/orders/{id:int}/cancel", "POST api/orders/{id:int}/evaluate",
+             "POST api/orders/{id:int}/execute", "POST api/orders/{id:int}/reject", "POST api/orders/{id:int}/review",
              "POST api/procurement/runs", "PUT api/admin/accounts/{id}/role"],
             endpoints.Order(StringComparer.Ordinal));
     }
 
     [Fact]
-    public void RT_NEG_12_No_code_creates_an_order_an_approval_or_an_execution()
+    public void RT_NEG_12_Only_the_order_workflow_creates_an_order_an_approval_or_an_execution()
     {
-        // The entity and table definitions exist. Order approval is not built (it needs a user login and owner decisions). When it is, this test must be replaced by tests of its boundaries.
+        // Order approval is built (Phases 11 and 12). This replaces "no code does it" with the boundary: one folder does it, and neither the AI agent nor governance can reach it.
         var source = new DirectoryInfo(AppContext.BaseDirectory);
         while (source is not null && !File.Exists(Path.Combine(source.FullName, "Procurement.slnx")))
         {
@@ -344,7 +390,16 @@ public class RuntimeVerificationTests
         var pattern = new System.Text.RegularExpressions.Regex(@"new\s+(Order|OrderLine|ApprovalRecord|SimulatedExecution)\s*[({]|\.(Orders|ApprovalRecords|SimulatedExecutions)\.(Add|Update|Remove|Attach|Execute)|(INSERT INTO|UPDATE)\s+""?(Orders|ApprovalRecords|SimulatedExecutions)");
         Assert.Matches(pattern, "db.Orders.Add(x)"); // the pattern itself works
         Assert.Matches(pattern, "var a = new ApprovalRecord { }");
-        Assert.All(files, f => Assert.False(pattern.IsMatch(File.ReadAllText(f)), f));
+        var workflow = Path.Combine("Procurement.Api", "Orders") + Path.DirectorySeparatorChar;
+        var writers = files.Where(f => pattern.IsMatch(File.ReadAllText(f))).ToList();
+        Assert.NotEmpty(writers);
+        Assert.All(writers, f => Assert.Contains(workflow, f, StringComparison.Ordinal));
+
+        var forbidden = new System.Text.RegularExpressions.Regex(@"Procurement\.Api\.Orders|OrderService|OrderJournal|IOrderSigner|OrderEvidenceLedger|ISimulatedExecutor|ApprovalRecord");
+        var outsiders = files.Where(f => f.Contains(Path.Combine("Procurement.Api", "Agent") + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            || f.Contains(Path.Combine(source!.FullName, "governance") + Path.DirectorySeparatorChar, StringComparison.Ordinal)).ToList();
+        Assert.True(outsiders.Count > 10);
+        Assert.All(outsiders, f => Assert.False(forbidden.IsMatch(File.ReadAllText(f)), f));
     }
 
     [Fact]

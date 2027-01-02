@@ -31,7 +31,23 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.CreatedAtUtc).IsRequired();
         builder.Property(o => o.UpdatedAtUtc).IsRequired();
 
+        builder.Property(o => o.RequesterUserId).HasMaxLength(36);
+        builder.Property(o => o.RecommendationId).HasMaxLength(64);
+        builder.Property(o => o.Department).IsRequired().HasMaxLength(200);
+        builder.Property(o => o.CostCentreCode).IsRequired().HasMaxLength(64);
+        builder.Property(o => o.CategoryName).IsRequired().HasMaxLength(200);
+        builder.Property(o => o.IndustryCode).IsRequired().HasMaxLength(64);
+        builder.Property(o => o.ItemDescription).IsRequired().HasMaxLength(500);
+        builder.Property(o => o.SupplierName).IsRequired().HasMaxLength(200);
+        builder.Property(o => o.Currency).IsRequired().HasMaxLength(3);
+        builder.Property(o => o.LatestDecisionId).HasMaxLength(64);
+        builder.Property(o => o.Revision).IsRequired().IsConcurrencyToken();
+
         builder.HasIndex(o => o.OrderNumber).IsUnique();
+        // One recommendation can become one order, so a repeated submission cannot make a second one.
+        builder.HasIndex(o => o.RecommendationId).IsUnique();
+        builder.HasIndex(o => o.RequesterUserId);
+        builder.HasIndex(o => new { o.Department, o.CostCentreCode });
         builder.HasIndex(o => o.Status);
     }
 }

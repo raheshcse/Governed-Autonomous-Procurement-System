@@ -39,13 +39,16 @@ public sealed class DbBudgetEvidenceProvider : IBudgetEvidenceProvider
     private readonly ProcurementDbContext _db;
     private readonly IGovernanceClock _clock;
 
+    private readonly BudgetEvaluationScope? _scope;
+
     /// <summary>Creates the provider over the existing application database context.</summary>
-    public DbBudgetEvidenceProvider(ProcurementDbContext db, IGovernanceClock clock)
+    public DbBudgetEvidenceProvider(ProcurementDbContext db, IGovernanceClock clock, BudgetEvaluationScope? scope = null)
     {
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(clock);
         _db = db;
         _clock = clock;
+        _scope = scope;
     }
 
     /// <inheritdoc />
@@ -94,7 +97,7 @@ public sealed class DbBudgetEvidenceProvider : IBudgetEvidenceProvider
                 return null;
             }
 
-            return Build(matches[0], _clock.UtcNow);
+            return Build(matches[0], _clock.UtcNow, _scope?.ExcludedOrderId);
         }
         finally
         {
@@ -105,7 +108,7 @@ public sealed class DbBudgetEvidenceProvider : IBudgetEvidenceProvider
         }
     }
 
-    private static Snapshot Build(BudgetAllocation allocation, DateTimeOffset now)
+    private static Snapshot Build(BudgetAllocation allocation, DateTimeOffset now, int? excludedOrderId)
     {
         var currency = string.IsNullOrWhiteSpace(allocation.Currency) ? null : allocation.Currency;
 
@@ -119,7 +122,7 @@ public sealed class DbBudgetEvidenceProvider : IBudgetEvidenceProvider
             allocation.AllocatedCents,
             currency);
 
-        var committed = SumCommitted(allocation, out var counted, out var references);
+        var committed = SumCommitted(allocation, excludedOrderId, out var counted, out var references);
         var listed = references.Take(MaxReferencesInSource).ToList();
         var more = references.Count > listed.Count ? $",+{references.Count - listed.Count} more" : string.Empty;
         var state = committed is null ? "unknown" : "verified";
@@ -141,7 +144,7 @@ public sealed class DbBudgetEvidenceProvider : IBudgetEvidenceProvider
     /// The total of the commitments that reduce the budget, or null if it cannot be established reliably.
     /// Null is "unknown" and is never turned into zero.
     /// </summary>
-    private static long? SumCommitted(BudgetAllocation allocation, out int counted, out List<string> references)
+    private static long? SumCommitted(BudgetAllocation allocation, int? excludedOrderId, out int counted, out List<string> references)
     {
         counted = 0;
         references = new List<string>();
@@ -158,7 +161,8 @@ public sealed class DbBudgetEvidenceProvider : IBudgetEvidenceProvider
         }
 
         long total = 0;
-        foreach (var commitment in allocation.Commitments.OrderBy(c => c.Id))
+        // When an already approved order is checked again, its own commitment is not counted against it a second time.
+        foreach (var commitment in allocation.Commitments.Where(c => excludedOrderId is null || c.OrderId != excludedOrderId).OrderBy(c => c.Id))
         {
             switch (commitment.Status)
             {

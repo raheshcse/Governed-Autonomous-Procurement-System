@@ -7,6 +7,7 @@ namespace Procurement.Infrastructure.GovernanceAudit;
 /// <summary>
 /// The decision register on its own SQLite file. Each call uses a NEW context from the factory, so a failed call leaves nothing behind for the next one.
 /// It never throws for a storage failure (it returns <see cref="RegisterOutcome.Unavailable"/>) and logs only the decision id and the exception type, never exception text.
+/// New rows that wait for the write turn at the same time are saved in one transaction; a caller is told "saved" only after the commit that holds its row.
 /// A status update is one conditional UPDATE ("only if the stored status is the expected one"), so two updates cannot overwrite each other.
 /// </summary>
 public sealed class DbGovernanceDecisionRegister : IGovernanceDecisionRegister, IGovernanceRegisterMaintenance
@@ -60,14 +61,15 @@ public sealed class DbGovernanceDecisionRegister : IGovernanceDecisionRegister, 
                 _logger.LogError("Governance decision {DecisionId} already exists with different content. The new row was refused.", record.GovernanceDecisionId);
                 return new RegisterResult(RegisterOutcome.Conflict, existing, AuditReasonCodes.DecisionConflict);
             }
-        });
+        }, newRow: record);
     }
 
     /// <summary>
     /// Runs one write: waits for this process's single write turn on this database file (bounded), then tries the work. A short SQLite lock error is retried a few times
     /// inside the same overall time limit. Anything else, or running out of time, gives Unavailable and leaves nothing half written.
+    /// A <paramref name="newRow"/> that cannot be written at once is saved together with the other rows that wait (see <see cref="SaveWaitingRowsAsync"/>).
     /// </summary>
-    private async Task<RegisterResult> WriteAsync(string decisionId, string action, CancellationToken cancellationToken, Func<GovernanceAuditDbContext, CancellationToken, Task<RegisterResult>> work)
+    private async Task<RegisterResult> WriteAsync(string decisionId, string action, CancellationToken cancellationToken, Func<GovernanceAuditDbContext, CancellationToken, Task<RegisterResult>> work, GovernanceDecisionRecord? newRow = null)
     {
         using var limit = new CancellationTokenSource(_write.WriteTimeLimit);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
@@ -86,8 +88,23 @@ public sealed class DbGovernanceDecisionRegister : IGovernanceDecisionRegister, 
                 return new RegisterResult(RegisterOutcome.Unavailable, null, AuditReasonCodes.RegisterBusy);
             }
 
-            await turn.Gate.WaitAsync(token).ConfigureAwait(false);
-            entered = true;
+            // A new row that cannot be written at once waits to be saved together with the others that wait, without a place in the queue for the turn.
+            if (newRow is not null && _write.MaxRowsPerCommit > 1)
+            {
+                token.ThrowIfCancellationRequested();
+                entered = turn.Rows.IsEmpty && turn.Gate.Wait(0, CancellationToken.None);
+                if (!entered && await SaveWithWaitingRowsAsync(turn, newRow, token).ConfigureAwait(false))
+                {
+                    return new RegisterResult(RegisterOutcome.Saved, newRow, null);
+                }
+            }
+
+            // Every other write, and a row whose shared save failed, waits for the turn and writes on its own.
+            if (!entered)
+            {
+                await turn.Gate.WaitAsync(token).ConfigureAwait(false);
+                entered = true;
+            }
 
             var attempts = Math.Max(1, _write.MaxLockAttempts);
             for (var attempt = 1; ; attempt++)
@@ -128,6 +145,97 @@ public sealed class DbGovernanceDecisionRegister : IGovernanceDecisionRegister, 
             if (joined)
             {
                 turn!.Leave();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Queues one new row and waits for the commit that holds it. True: the row is committed. False: the shared commit failed, nothing was stored, and the caller
+    /// writes the row on its own. The time limit (or the caller) can end the wait only while the row is still queued; it is then never saved. A row that the saver
+    /// has taken is waited for, because only that commit knows whether it is stored.
+    /// </summary>
+    private async Task<bool> SaveWithWaitingRowsAsync(GovernanceAuditWriteCoordinator.Turn turn, GovernanceDecisionRecord record, CancellationToken token)
+    {
+        var row = new GovernanceAuditWriteCoordinator.WaitingRow(record);
+        turn.Rows.Enqueue(row);
+        StartSaving(turn);
+        try
+        {
+            return await row.Stored.WaitAsync(token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            if (row.TryWithdraw())
+            {
+                throw;
+            }
+
+            return await row.Stored.ConfigureAwait(false);
+        }
+    }
+
+    private void StartSaving(GovernanceAuditWriteCoordinator.Turn turn)
+    {
+        if (turn.TryStartSaving())
+        {
+            // Never on a caller's own thread: SQLite blocks, and a caller must not be held by other callers' rows past its own limit.
+            _ = Task.Run(() => SaveWaitingRowsAsync(turn));
+        }
+    }
+
+    /// <summary>
+    /// The one saver of a file's waiting rows: takes the turn, saves the rows that wait in ONE transaction (all of them or none), gives the turn back, and repeats
+    /// while rows wait. It never throws and it answers every row it takes. A duplicate, a conflict or a lock makes the shared save fail; each row is then written
+    /// by its own caller, where those are handled for that row alone.
+    /// </summary>
+    private async Task SaveWaitingRowsAsync(GovernanceAuditWriteCoordinator.Turn turn)
+    {
+        try
+        {
+            while (!turn.Rows.IsEmpty)
+            {
+                await turn.Gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+                var rows = new List<GovernanceAuditWriteCoordinator.WaitingRow>();
+                var stored = false;
+                try
+                {
+                    while (rows.Count < _write.MaxRowsPerCommit && turn.Rows.TryDequeue(out var next))
+                    {
+                        if (next.TryTake())
+                        {
+                            rows.Add(next);
+                        }
+                    }
+
+                    if (rows.Count > 0)
+                    {
+                        await using var db = await _factory.CreateDbContextAsync(CancellationToken.None).ConfigureAwait(false);
+                        db.GovernanceDecisionRecords.AddRange(rows.Select(r => r.Record));
+                        await db.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+                        stored = true;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning("The governance decision register could not save {Count} waiting decisions together ({ErrorType}, SQLite code {Code}). Each one is now saved on its own.",
+                        rows.Count, ex.GetType().Name, GovernanceAuditWriteCoordinator.SqliteCode(ex));
+                }
+                finally
+                {
+                    turn.Gate.Release();
+                    foreach (var row in rows)
+                    {
+                        row.Answer(stored);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            turn.StopSaving();
+            if (!turn.Rows.IsEmpty)
+            {
+                StartSaving(turn); // a row was queued after the last look
             }
         }
     }

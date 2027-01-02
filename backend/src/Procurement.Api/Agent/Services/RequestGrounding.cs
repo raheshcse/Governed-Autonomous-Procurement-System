@@ -32,6 +32,7 @@ public static partial class RequestGrounding
         notes = list;
         return new NormalizedRequestDraft
         {
+            Intent = draft.Intent,
             ItemDescription = draft.ItemDescription,
             CategoryHint = draft.CategoryHint,
             Quantity = quantity,

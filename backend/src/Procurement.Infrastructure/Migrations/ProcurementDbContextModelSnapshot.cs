@@ -15,12 +15,31 @@ namespace Procurement.Infrastructure.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.10");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Procurement.Core.Domain.Entities.ApprovalRecord", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ApproverRole")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ApproverUserId")
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AuthorityCostCentre")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AuthorityDepartment")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("AuthorityLimitCents")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Comment")
@@ -40,8 +59,12 @@ namespace Procurement.Infrastructure.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("DemoRoleId")
+                    b.Property<int?>("DemoRoleId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("GovernanceDecisionId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
 
                     b.Property<bool>("IsSuperseded")
                         .HasColumnType("INTEGER");
@@ -59,11 +82,28 @@ namespace Procurement.Infrastructure.Migrations
                     b.Property<int>("OrderVersion")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Signature")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SignedPayload")
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SigningKeyId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DemoRoleId");
 
                     b.HasIndex("OrderId", "OrderVersion");
+
+                    b.HasIndex("OrderId", "OrderVersion", "Level")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ApprovalRecords_OneCurrentDecision")
+                        .HasFilter("\"IsSuperseded\" = 0 AND \"ApproverUserId\" IS NOT NULL");
 
                     b.ToTable("ApprovalRecords", null, t =>
                         {
@@ -73,11 +113,48 @@ namespace Procurement.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Procurement.Core.Domain.Entities.AssistantConversation", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IndustryCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("LastUpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OwnerUserId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId", "LastUpdatedAtUtc", "Id");
+
+                    b.ToTable("AssistantConversations", (string)null);
+                });
+
             modelBuilder.Entity("Procurement.Core.Domain.Entities.AuditEvent", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("ActorId")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("ActorRole")
                         .HasMaxLength(100)
@@ -88,11 +165,23 @@ namespace Procurement.Infrastructure.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Category")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("DecisionId")
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("DetailsJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EventId")
+                        .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("EventType")
@@ -116,12 +205,27 @@ namespace Procurement.Infrastructure.Migrations
                     b.Property<int?>("OrderVersion")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReasonCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SnapshotHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Summary")
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EventId")
+                        .IsUnique();
 
                     b.HasIndex("OccurredAtUtc");
 
@@ -284,6 +388,10 @@ namespace Procurement.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ClientMessageId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -293,7 +401,14 @@ namespace Procurement.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CostCentreCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OfflineProductIdsJson")
                         .HasColumnType("TEXT");
 
                     b.Property<int?>("OrderId")
@@ -304,11 +419,17 @@ namespace Procurement.Infrastructure.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("RunResponseJson")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("OrderId");
 
                     b.HasIndex("ConversationId", "CreatedAtUtc");
+
+                    b.HasIndex("ConversationId", "ClientMessageId", "Role")
+                        .IsUnique();
 
                     b.ToTable("ChatMessages", (string)null);
                 });
@@ -352,12 +473,22 @@ namespace Procurement.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("CategoryName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ContentHash")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ContextJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CostCentreCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -368,8 +499,32 @@ namespace Procurement.Infrastructure.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Department")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("GovernanceGeneration")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("IndustryCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ItemDescription")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LatestDecisionId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("OrderNumber")
                         .IsRequired()
@@ -381,12 +536,35 @@ namespace Procurement.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("RecommendationId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RequesterUserId")
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("RequiredApprovalLevel")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("SubmittedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SupplierId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SupplierName")
+                        .IsRequired()
+                        .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
                     b.Property<long>("TotalCents")
@@ -403,7 +581,14 @@ namespace Procurement.Infrastructure.Migrations
                     b.HasIndex("OrderNumber")
                         .IsUnique();
 
+                    b.HasIndex("RecommendationId")
+                        .IsUnique();
+
+                    b.HasIndex("RequesterUserId");
+
                     b.HasIndex("Status");
+
+                    b.HasIndex("Department", "CostCentreCode");
 
                     b.ToTable("Orders", null, t =>
                         {
@@ -550,6 +735,48 @@ namespace Procurement.Infrastructure.Migrations
                     b.ToTable("ProductCategories", (string)null);
                 });
 
+            modelBuilder.Entity("Procurement.Core.Domain.Entities.Recommendation", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AgentId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Deadline")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GovernanceJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProposalHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProposalJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RequesterUserId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequesterUserId", "CreatedAtUtc");
+
+                    b.ToTable("Recommendations", (string)null);
+                });
+
             modelBuilder.Entity("Procurement.Core.Domain.Entities.SimulatedExecution", b =>
                 {
                     b.Property<int>("Id")
@@ -660,7 +887,7 @@ namespace Procurement.Infrastructure.Migrations
                     b.HasIndex("ProductId")
                         .IsUnique();
 
-                    b.ToTable("StockReservationCheckpoints");
+                    b.ToTable("StockReservationCheckpoints", (string)null);
                 });
 
             modelBuilder.Entity("Procurement.Core.Domain.Entities.Supplier", b =>
@@ -695,8 +922,7 @@ namespace Procurement.Infrastructure.Migrations
                     b.HasOne("Procurement.Core.Domain.Entities.DemoRole", "DemoRole")
                         .WithMany()
                         .HasForeignKey("DemoRoleId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Procurement.Core.Domain.Entities.Order", "Order")
                         .WithMany("ApprovalRecords")
@@ -748,10 +974,18 @@ namespace Procurement.Infrastructure.Migrations
 
             modelBuilder.Entity("Procurement.Core.Domain.Entities.ChatMessage", b =>
                 {
+                    b.HasOne("Procurement.Core.Domain.Entities.AssistantConversation", "Conversation")
+                        .WithMany("Messages")
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("Procurement.Core.Domain.Entities.Order", "Order")
                         .WithMany()
                         .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Conversation");
 
                     b.Navigation("Order");
                 });
@@ -815,29 +1049,6 @@ namespace Procurement.Infrastructure.Migrations
                     b.Navigation("Order");
                 });
 
-            modelBuilder.Entity("Procurement.Core.Domain.Entities.BudgetAllocation", b =>
-                {
-                    b.Navigation("Commitments");
-                });
-
-            modelBuilder.Entity("Procurement.Core.Domain.Entities.Order", b =>
-                {
-                    b.Navigation("ApprovalRecords");
-
-                    b.Navigation("Lines");
-
-                    b.Navigation("SimulatedExecution");
-                });
-
-            modelBuilder.Entity("Procurement.Core.Domain.Entities.ProductCategory", b =>
-                {
-                    b.Navigation("AttributeDefinitions");
-
-                    b.Navigation("Children");
-
-                    b.Navigation("Products");
-                });
-
             modelBuilder.Entity("Procurement.Core.Domain.Entities.StockReservation", b =>
                 {
                     b.HasOne("Procurement.Core.Domain.Entities.Product", "Product")
@@ -864,6 +1075,34 @@ namespace Procurement.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("Procurement.Core.Domain.Entities.AssistantConversation", b =>
+                {
+                    b.Navigation("Messages");
+                });
+
+            modelBuilder.Entity("Procurement.Core.Domain.Entities.BudgetAllocation", b =>
+                {
+                    b.Navigation("Commitments");
+                });
+
+            modelBuilder.Entity("Procurement.Core.Domain.Entities.Order", b =>
+                {
+                    b.Navigation("ApprovalRecords");
+
+                    b.Navigation("Lines");
+
+                    b.Navigation("SimulatedExecution");
+                });
+
+            modelBuilder.Entity("Procurement.Core.Domain.Entities.ProductCategory", b =>
+                {
+                    b.Navigation("AttributeDefinitions");
+
+                    b.Navigation("Children");
+
+                    b.Navigation("Products");
                 });
 
             modelBuilder.Entity("Procurement.Core.Domain.Entities.Supplier", b =>

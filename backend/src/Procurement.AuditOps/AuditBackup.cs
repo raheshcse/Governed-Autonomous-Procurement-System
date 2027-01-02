@@ -25,6 +25,14 @@ public sealed record BackupSource
     public string? ReportsFolder { get; init; }
 
     public string? IncidentsFile { get; init; }
+
+    /// <summary>The order evidence ledger. It is only of use together with its checkpoint, so both are named or neither.</summary>
+    public string? OrderLedgerFile { get; init; }
+
+    public string? OrderCheckpointFile { get; init; }
+
+    /// <summary>Only the public keys (*.pub.pem) are copied from here. They are needed to check old signatures. The signing key itself has its own procedure.</summary>
+    public string? OrderKeyFolder { get; init; }
 }
 
 public sealed record BackupItem(string Name, string OriginalPath, long SizeBytes, string Sha256);
@@ -78,7 +86,21 @@ public static class AuditBackup
 
     public const string RestoredReason = "RESTORED_FROM_BACKUP";
 
+    private const string OrderLedgerGroup = "orderledger/";
+    private const string OrderCheckpointGroup = "ordercheckpoint/";
+
     private static readonly TimeSpan GateLimit = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Whether the copied order ledger is a whole, unbroken chain. Null when the backup has none. It does not check the checkpoint's signature: the application does, when it uses the files.
+    /// </summary>
+    public static bool? OrderLedgerChainIsWhole(string folder, BackupManifest manifest)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        return manifest.Items.FirstOrDefault(i => i.Name.StartsWith(OrderLedgerGroup, StringComparison.Ordinal)) is { } item
+            ? LedgerScan.Read(DurableFile.ReadShared(Path.Combine(folder, item.Name)), new LedgerScanLimits(MaxFileBytes: 1024L * 1024 * 1024)) is { IsClean: true }
+            : null;
+    }
 
     public static BackupManifest Create(BackupSource source, string folder, DateTimeOffset now)
     {
@@ -92,6 +114,16 @@ public static class AuditBackup
         foreach (var database in new[] { source.ProcurementDatabase, source.AuditDatabase, source.IdentityDatabase }.OfType<string>())
         {
             RequireFile(database);
+        }
+
+        if ((source.OrderLedgerFile is null) != (source.OrderCheckpointFile is null))
+        {
+            throw new OperationRefusedException("OPS_ORDER_LEDGER_AND_CHECKPOINT_TOGETHER");
+        }
+
+        foreach (var file in new[] { source.OrderLedgerFile, source.OrderCheckpointFile }.OfType<string>())
+        {
+            RequireFile(file);
         }
 
         // It holds business data, and it is not encrypted. On Windows the parent folder's permissions apply.
@@ -142,6 +174,19 @@ public static class AuditBackup
             if (source.IdentityDatabase is { } identities)
             {
                 AddDatabase("databases/identity.db", identities);
+            }
+
+            // After the procurement database on purpose: a ledger that knows more than the database is usable and shows the extra entries, one that knows less is refused.
+            if (source.OrderLedgerFile is { } orderLedger && source.OrderCheckpointFile is { } orderCheckpoint)
+            {
+                using var gate = Gate(orderLedger + ".gate"); // the same gate as the order workflow: ledger and checkpoint belong together
+                Add(OrderLedgerGroup + Path.GetFileName(orderLedger), orderLedger, DurableFile.ReadShared(orderLedger));
+                Add(OrderCheckpointGroup + Path.GetFileName(orderCheckpoint), orderCheckpoint, DurableFile.ReadShared(orderCheckpoint));
+            }
+
+            foreach (var file in source.OrderKeyFolder is { } keys ? Directory.EnumerateFiles(keys, "*.pub.pem").Order(StringComparer.Ordinal) : Enumerable.Empty<string>())
+            {
+                Add("orderkeys/" + Path.GetFileName(file), file, DurableFile.ReadShared(file));
             }
 
             foreach (var file in source.CheckpointsFolder is { } c ? Files(c) : [])

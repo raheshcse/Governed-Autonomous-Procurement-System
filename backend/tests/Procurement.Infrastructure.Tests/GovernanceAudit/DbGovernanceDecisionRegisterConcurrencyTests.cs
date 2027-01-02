@@ -24,6 +24,10 @@ public class DbGovernanceDecisionRegisterConcurrencyTests
 
     public DbGovernanceDecisionRegisterConcurrencyTests(ITestOutputHelper output) => _output = output;
 
+    // For the tests of the queue itself (its length, its time limit, the load it puts on others): every row gets its own commit, as a status update does.
+    // Rows saved together are tested in DbGovernanceDecisionRegisterSharedCommitTests.
+    private static GovernanceRegisterWriteOptions OneRowPerCommit => new() { MaxRowsPerCommit = 1 };
+
     private static AuditTestEnvironment Ready()
     {
         var env = new AuditTestEnvironment();
@@ -245,7 +249,7 @@ public class DbGovernanceDecisionRegisterConcurrencyTests
             await Task.Delay(5);
         }
 
-        var results = await SaveManyAsync(env, Distinct(50), SlowCommit);
+        var results = await SaveManyAsync(env, Distinct(50), SlowCommit, OneRowPerCommit);
         await stop.CancelAsync();
         await other;
 
@@ -260,7 +264,7 @@ public class DbGovernanceDecisionRegisterConcurrencyTests
     {
         using var slowEnv = Ready();
         using var fastEnv = Ready();
-        var slowSaves = SaveManyAsync(slowEnv, Distinct(10), TimeSpan.FromMilliseconds(400)); // about 4 seconds of queue on file A (inside the 5 second limit)
+        var slowSaves = SaveManyAsync(slowEnv, Distinct(10), TimeSpan.FromMilliseconds(400), OneRowPerCommit); // about 4 seconds of queue on file A (inside the 5 second limit)
 
         var fast = await SaveManyAsync(fastEnv, Distinct(5));
 
@@ -277,7 +281,7 @@ public class DbGovernanceDecisionRegisterConcurrencyTests
         using var env = Ready();
         var records = Distinct(100); // 100 commits of 70 ms: 7 seconds, more than the earlier 5 second limit
 
-        var results = await SaveManyAsync(env, records, SlowCommit);
+        var results = await SaveManyAsync(env, records, SlowCommit, OneRowPerCommit);
 
         Assert.All(results, r => Assert.Equal(RegisterOutcome.Saved, r.Outcome));
         Assert.Equal(records.Select(r => r.GovernanceDecisionId).ToHashSet(), await StoredIdsAsync(env));
@@ -288,7 +292,7 @@ public class DbGovernanceDecisionRegisterConcurrencyTests
     {
         using var env = Ready();
         var records = Distinct(10);
-        var options = new GovernanceRegisterWriteOptions { WriteTimeLimit = TimeSpan.FromMilliseconds(300) };
+        var options = new GovernanceRegisterWriteOptions { WriteTimeLimit = TimeSpan.FromMilliseconds(300), MaxRowsPerCommit = 1 };
 
         var sw = Stopwatch.StartNew();
         var timed = await Task.WhenAll(records.Select(r => Task.Run(async () =>
@@ -315,7 +319,7 @@ public class DbGovernanceDecisionRegisterConcurrencyTests
     public async Task A_timed_out_queue_gives_the_turn_back_so_the_next_save_works()
     {
         using var env = Ready();
-        var options = new GovernanceRegisterWriteOptions { WriteTimeLimit = TimeSpan.FromMilliseconds(200) };
+        var options = new GovernanceRegisterWriteOptions { WriteTimeLimit = TimeSpan.FromMilliseconds(200), MaxRowsPerCommit = 1 };
         _ = await SaveManyAsync(env, Distinct(8), TimeSpan.FromMilliseconds(100), options);
 
         var after = await env.Register().RecordAsync(AuditTestEnvironment.Record(), CancellationToken.None);

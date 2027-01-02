@@ -25,35 +25,34 @@ export function WelcomeState({ industry, mode, onSuggest }: Props) {
   const examples = (mode === 'agent' ? AGENT_EXAMPLES : EXAMPLES)[industry.code] ?? [];
   return (
     <div className="welcome">
-      <h2 className="welcome__title">Procurement assistant</h2>
+      <h2 className="welcome__title">What do you need to buy?</h2>
       <p className="welcome__lead">
         Describe what you need and the assistant searches the <strong>{industry.displayName}</strong> catalogue.
       </p>
       {mode === 'agent' ? (
-        <div className="notice" role="note">
-          <strong>Procurement agent (Phase 5).</strong> Requests go to the backend agent, which searches the catalogue,
-          validates suppliers, stock and budget, and recommends an option. It never creates or submits an order; governance
-          and approval come in later phases.
-        </div>
+        <p className="notice" role="note">
+          <strong>Procurement agent.</strong> It searches the catalogue and recommends an option. The server checks the supplier, the stock and the budget of
+          your cost centre. You decide whether to submit an order, and a human approver decides about it.
+        </p>
       ) : (
-        <div className="notice" role="note">
+        <p className="notice notice--warn" role="note">
           <strong>Offline catalogue-only demonstration.</strong> No AI agent is called. Replies are plain look-ups in the
           catalogue loaded in your browser.
-        </div>
+        </p>
       )}
       {configured ? (
         <>
-          <p className="welcome__hint">{mode === 'agent' ? 'Try a request:' : 'Try a catalogue search:'}</p>
+          <p className="muted">{mode === 'agent' ? 'Try a request:' : 'Try a catalogue search:'}</p>
           <div className="chips">
             {examples.map((text) => (
-              <button key={text} type="button" className="chip" onClick={() => onSuggest(text)}>
+              <button key={text} type="button" className="btn btn--secondary btn--small" onClick={() => onSuggest(text)}>
                 {text}
               </button>
             ))}
           </div>
         </>
       ) : (
-        <p className="welcome__hint">Catalogue data for {industry.displayName} is not yet configured. Choose another industry to see sample data.</p>
+        <p className="muted">Catalogue data for {industry.displayName} is not yet configured. Choose another industry to see sample data.</p>
       )}
     </div>
   );

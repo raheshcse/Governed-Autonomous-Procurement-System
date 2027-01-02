@@ -5,6 +5,7 @@ namespace Procurement.Api.Agent;
 public enum Route
 {
     Next,
+    Answer,
     Search,
     Evaluate,
     Select,
@@ -35,6 +36,9 @@ public sealed class ProcurementRunState
     public NormalizedRequest? Previous { get; }
 
     public CatalogueToolbox Toolbox { get; }
+
+    /// <summary>The saved conversation before this message.</summary>
+    public ConversationContext Context { get; init; } = ConversationContext.Empty;
 
     public NormalizedRequest? Request { get; set; }
 

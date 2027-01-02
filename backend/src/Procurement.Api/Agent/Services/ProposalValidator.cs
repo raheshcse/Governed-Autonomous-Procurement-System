@@ -74,7 +74,7 @@ public static class ProposalValidator
 
         if (request.BudgetCents is null)
         {
-            checks.Add(new ValidationCheck("budget", ValidationStatus.NotApplicable, "No budget was given."));
+            checks.Add(new ValidationCheck("budget", ValidationStatus.NotApplicable, "You gave no spending limit of your own."));
         }
         else if (!string.Equals(request.Currency, product.Currency, StringComparison.OrdinalIgnoreCase))
         {
@@ -86,11 +86,11 @@ public static class ProposalValidator
         }
         else if (total <= request.BudgetCents)
         {
-            checks.Add(new ValidationCheck("budget", ValidationStatus.Passed, "The subtotal is within budget."));
+            checks.Add(new ValidationCheck("budget", ValidationStatus.Passed, "The subtotal is within the spending limit you gave."));
         }
         else
         {
-            checks.Add(new ValidationCheck("budget", ValidationStatus.Failed, "The subtotal is over budget."));
+            checks.Add(new ValidationCheck("budget", ValidationStatus.Failed, "The subtotal is over the spending limit you gave."));
         }
 
         if (!string.IsNullOrWhiteSpace(request.Deadline))

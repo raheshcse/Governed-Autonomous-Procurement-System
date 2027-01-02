@@ -51,15 +51,17 @@ public class StockSchemaTests : IDisposable
     }
 
     [Fact]
-    public void All_three_migrations_are_applied_in_order()
+    public void All_five_migrations_are_applied_in_order()
     {
         using var context = _db.CreateContext();
         var applied = context.Database.GetAppliedMigrations().ToList();
 
-        Assert.Equal(3, applied.Count);
+        Assert.Equal(5, applied.Count);
         Assert.EndsWith("_InitialCreate", applied[0]);
         Assert.EndsWith("_AddBudgetEvidence", applied[1]);
         Assert.EndsWith("_AddStockReservationEvidence", applied[2]);
+        Assert.EndsWith("_AddOrderWorkflow", applied[3]);
+        Assert.EndsWith("_AddAssistantConversationHistory", applied[4]);
         Assert.Empty(context.Database.GetPendingMigrations());
     }
 

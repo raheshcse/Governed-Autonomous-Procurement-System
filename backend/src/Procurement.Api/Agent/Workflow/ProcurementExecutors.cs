@@ -78,7 +78,7 @@ public sealed class NormalizeStep : ProcurementStep
         {
             try
             {
-                draft = await Model.NormalizeAsync(new NormalizationInput(state.Message, state.Industry.DisplayName, state.Previous), cancellationToken);
+                draft = await Model.NormalizeAsync(new NormalizationInput(state.Message, state.Industry.DisplayName, state.Previous, state.Context), cancellationToken);
             }
             catch (ProcurementModelException ex) when (ex.Kind == ModelFailureKind.MalformedOutput && attempt < Settings.MaxRetries)
             {
@@ -93,8 +93,51 @@ public sealed class NormalizeStep : ProcurementStep
 
         // The quantity and budget must really be in the user's message; otherwise they are dropped and the agent asks.
         var grounded = RequestGrounding.Apply(draft, state.Message, out var notes);
+        var askedAbout = grounded.Intent?.Trim().ToLowerInvariant() is "question" or "conversation" && MessageIntents.IsQuestion(state.Message);
+        if (string.IsNullOrWhiteSpace(draft.ItemDescription) && draft.Quantity is null && !askedAbout && PlainRequest.Read(state.Message) is { } plain)
+        {
+            // The model found nothing in a message that plainly asks for something. The person is not asked for it again.
+            (grounded.Intent, grounded.ItemDescription, grounded.Quantity) = (null, plain.Item, plain.Quantity);
+            state.Assumptions.Add($"The AI did not read your request, so \"{plain.Item}\" and the quantity {plain.Quantity} were taken from your own words.");
+        }
+
+        if (MessageIntents.Decide(grounded, state.Message, state.Context, state.Previous) == MessageIntent.FollowUp)
+        {
+            state.Route = Route.Answer;
+            return;
+        }
+
         state.Warnings.AddRange(notes);
         state.Request = RequestNormalizer.FromDraft(grounded, state.Previous);
+    }
+}
+
+/// <summary>Step 2b: a question about the conversation, or ordinary talk. The model explains the recorded facts; no purchase is started and nothing is changed.</summary>
+public sealed class AnswerStep : ProcurementStep
+{
+    private const int MaxAnswerLength = 3000;
+
+    public AnswerStep(IProcurementModel model, ProcurementAgentOptions options) : base("answer", model, options) { }
+
+    protected override async Task RunAsync(ProcurementRunState state, CancellationToken cancellationToken)
+    {
+        string? answer = null;
+        for (var attempt = 0; attempt <= Settings.MaxRetries && answer is null; attempt++)
+        {
+            try
+            {
+                var draft = await Model.AnswerAsync(new AnswerInput(state.Message, state.Industry.DisplayName, state.Context, state.Previous), cancellationToken);
+                answer = TextSanitizer.Clean(draft.Answer, MaxAnswerLength);
+            }
+            catch (ProcurementModelException ex) when (ex.Kind == ModelFailureKind.MalformedOutput)
+            {
+                // Bounded retry of unreadable output only. After that, the recorded facts are given as they are.
+            }
+        }
+
+        state.Status = RunStatus.Answered;
+        state.UserMessage = answer ?? RecordedAnswer.From(state.Context);
+        state.Route = Route.Finish;
     }
 }
 
@@ -276,7 +319,7 @@ public sealed class SelectStep : ProcurementStep
         state.Status = state.Proposal is null ? RunStatus.NoEligibleCandidates : RunStatus.ProposalReady;
         state.UserMessage = state.Proposal is null
             ? "No candidate passed validation."
-            : $"I recommend {state.Proposal.Recommended.ProductName} from {state.Proposal.Recommended.SupplierName}. This is a recommendation only; no order has been created.";
+            : $"I recommend {state.Proposal.Recommended.ProductName} from {state.Proposal.Recommended.SupplierName}." + RunNotices.RecommendationOnly;
         state.Route = Route.Finish;
     }
 }

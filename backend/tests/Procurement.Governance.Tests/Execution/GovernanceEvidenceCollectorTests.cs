@@ -60,7 +60,8 @@ public class GovernanceEvidenceCollectorTests
         new FakeSupplier { Result = () => Supplier(p) },
         relevance ?? new FakeRelevance { Result = () => Relevance(p) },
         new FakeBudget { Allocation = () => Allocation(p), Commitments = () => Commitments(p) },
-        new FakeStock { OnHand = () => OnHand(p), Reservations = () => Reservations(p) });
+        new FakeStock { OnHand = () => OnHand(p), Reservations = () => Reservations(p) },
+        new NoOrders());
 
     [Fact]
     public async Task All_providers_configured_gives_available_evidence_and_a_valid_seal()
@@ -74,6 +75,7 @@ public class GovernanceEvidenceCollectorTests
         Assert.True(candidate.Evidence.BudgetCommitments.IsAvailable);
         Assert.True(candidate.Evidence.StockOnHand.IsAvailable);
         Assert.True(candidate.Evidence.StockReservations.IsAvailable);
+        Assert.True(candidate.Evidence.ProposalUse.IsAvailable);
         Assert.Equal(ProposalHasher.Compute(p), candidate.Sealed.Hash);
         Assert.Equal(Now, candidate.EvaluatedAt);
         Assert.True(new ProposalIntegrityPolicy().Evaluate(candidate).IsAllowed);
@@ -92,7 +94,8 @@ public class GovernanceEvidenceCollectorTests
         Assert.False(new BudgetHeadroomPolicy(o).Evaluate(candidate).IsAllowed);
         Assert.False(new StockHeadroomPolicy(o).Evaluate(candidate).IsAllowed);
         Assert.False(new DataValidityPolicy(o).Evaluate(candidate).IsAllowed);
-        Assert.True(new ProposalIntegrityPolicy().Evaluate(candidate).IsAllowed);
+        Assert.Equal(ProposalHasher.Compute(p), candidate.Sealed.Hash);
+        Assert.False(new ProposalIntegrityPolicy().Evaluate(candidate).IsAllowed); // unchanged, but nobody could say whether it already has an order
     }
 
     [Fact]

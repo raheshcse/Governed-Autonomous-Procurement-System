@@ -8,6 +8,7 @@ using Procurement.Api.GovernanceAudit;
 using Procurement.Api.Tests.Agent;
 using Procurement.Core.Audit;
 using Procurement.Governance.Policies;
+using Procurement.Api.Tests.Identity;
 
 namespace Procurement.Api.Tests.GovernanceAudit;
 
@@ -284,7 +285,7 @@ public class GovernanceAuditGapTests : IDisposable
 
         // The host is still healthy and still records a decision.
         var ok = await client.PostAsJsonAsync("/api/procurement/runs", new { message = "I need 1 item", industryCode = "general", costCentreCode = "MFG-001" }, JsonOptions);
-        var json = JsonDocument.Parse(await ok.Content.ReadAsStringAsync()).RootElement;
+        var json = await RecordedRun.WithAsync(f.Services, JsonDocument.Parse(await ok.Content.ReadAsStringAsync()).RootElement);
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
         Assert.Equal("Recorded", json.GetProperty("governance").GetProperty("audit").GetProperty("registerStatus").GetString());
 

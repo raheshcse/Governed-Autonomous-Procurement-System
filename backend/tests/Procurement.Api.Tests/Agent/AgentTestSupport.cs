@@ -89,6 +89,10 @@ public sealed class ScriptedModel : IProcurementModel
 
     public int NormalizeCalls { get; private set; }
 
+    public int AnswerCalls { get; private set; }
+
+    public Func<AnswerInput, AnswerDraft> Answer { get; set; } = _ => new AnswerDraft { Answer = "Here is what was recorded." };
+
     public int SearchCalls { get; private set; }
 
     public int SelectCalls { get; private set; }
@@ -111,6 +115,12 @@ public sealed class ScriptedModel : IProcurementModel
     {
         NormalizeCalls++;
         return Task.FromResult(Normalize(input));
+    }
+
+    public Task<AnswerDraft> AnswerAsync(AnswerInput input, CancellationToken cancellationToken)
+    {
+        AnswerCalls++;
+        return Task.FromResult(Answer(input));
     }
 
     public Task<PlanDraft> PlanAsync(PlanningInput input, CancellationToken cancellationToken) =>

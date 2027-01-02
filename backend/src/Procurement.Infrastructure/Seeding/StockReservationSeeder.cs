@@ -38,31 +38,39 @@ public sealed class StockReservationSeeder
     private static readonly DateTime DemoCreated = new(2026, 4, 1, 0, 0, 0, DateTimeKind.Utc);
 
     /// <summary>
+    /// The demonstration products that have reservation rows.
     /// Pacific Office Supplies A4 paper: 420 on hand, two active reservations (100 + 50) and one released (30 ignored) = 270 available.
     /// Budget Bulk Traders A4 carton: 50 on hand, 45 reserved = only 5 available (insufficient for most orders).
     /// Southern Industrial safety glasses: 150 on hand, one active (40), one cancelled (25, ignored), one expired active (20, ignored) = 110 available.
-    /// Kiwi IT laptops: 12 on hand with a confirmed empty reservation list (verified zero).
+    /// Kiwi IT wireless keyboard: 60 on hand, 8 reserved = 52 available.
     /// </summary>
-    private static readonly IReadOnlyList<SeedProduct> DemoProducts = new[]
+    private static readonly Dictionary<string, SeedReservation[]> Reserved = new(StringComparer.Ordinal)
     {
-        new SeedProduct("OFF-PAPER-A4-500", new[]
-        {
+        ["OFF-PAPER-A4-500"] =
+        [
             new SeedReservation("DEMO-RES-001", 100, StockReservationStatus.Active),
             new SeedReservation("DEMO-RES-002", 50, StockReservationStatus.Active),
             new SeedReservation("DEMO-RES-003", 30, StockReservationStatus.Released),
-        }),
-        new SeedProduct("OFF-PAPER-A4-CTN", new[]
-        {
-            new SeedReservation("DEMO-RES-004", 45, StockReservationStatus.Active),
-        }),
-        new SeedProduct("SAF-GLASSES-CLR", new[]
-        {
+        ],
+        ["OFF-PAPER-A4-CTN"] = [new SeedReservation("DEMO-RES-004", 45, StockReservationStatus.Active)],
+        ["SAF-GLASSES-CLR"] =
+        [
             new SeedReservation("DEMO-RES-005", 40, StockReservationStatus.Active),
             new SeedReservation("DEMO-RES-006", 25, StockReservationStatus.Cancelled),
             new SeedReservation("DEMO-RES-007", 20, StockReservationStatus.Active, ExpiresAtUtc: new DateTime(2026, 2, 10, 0, 0, 0, DateTimeKind.Utc), CreatedAtUtc: new DateTime(2026, 1, 10, 0, 0, 0, DateTimeKind.Utc)),
-        }),
-        new SeedProduct("IT-LAPTOP-14", Array.Empty<SeedReservation>()),
+        ],
+        ["IT-KB-WL"] = [new SeedReservation("DEMO-RES-008", 8, StockReservationStatus.Active)],
     };
+
+    /// <summary>
+    /// The demonstration inventory is complete: it covers every product of the sample catalogue that has a stock level. A product without rows above has a CONFIRMED empty list,
+    /// which is a verified zero and is stored as such (a checkpoint). That is a statement about this made-up data only. A product from anywhere else gets nothing here, so its
+    /// reservations stay unknown until somebody confirms them.
+    /// </summary>
+    private static readonly IReadOnlyList<SeedProduct> DemoProducts = SampleCatalogue.Products
+        .Where(p => p.TracksStock)
+        .Select(p => new SeedProduct(p.Sku, Reserved.GetValueOrDefault(p.Sku) ?? []))
+        .ToList();
 
     public async Task<StockSeedResult> SeedAsync(CancellationToken cancellationToken = default)
     {
@@ -71,22 +79,19 @@ public sealed class StockReservationSeeder
         var checkpoints = 0;
         var reservations = 0;
         var missing = 0;
+        var products = await _db.Products.AsNoTracking().Select(p => new { p.Sku, p.Id, p.SupplierId, p.UnitOfMeasure }).ToDictionaryAsync(p => p.Sku, cancellationToken);
+        var handled = (await _db.StockReservationCheckpoints.AsNoTracking().Select(c => c.ProductId).ToListAsync(cancellationToken)).ToHashSet();
+        handled.UnionWith(await _db.StockReservations.AsNoTracking().Select(r => r.ProductId).Distinct().ToListAsync(cancellationToken));
 
         foreach (var demo in DemoProducts)
         {
-            var product = await _db.Products.AsNoTracking()
-                .Where(p => p.Sku == demo.Sku)
-                .Select(p => new { p.Id, p.SupplierId, p.UnitOfMeasure })
-                .SingleOrDefaultAsync(cancellationToken);
-            if (product is null)
+            if (!products.TryGetValue(demo.Sku, out var product))
             {
                 missing++;
                 continue;
             }
 
-            var alreadyHandled = await _db.StockReservationCheckpoints.AnyAsync(c => c.ProductId == product.Id, cancellationToken)
-                || await _db.StockReservations.AnyAsync(r => r.ProductId == product.Id, cancellationToken);
-            if (alreadyHandled)
+            if (handled.Contains(product.Id))
             {
                 continue;
             }

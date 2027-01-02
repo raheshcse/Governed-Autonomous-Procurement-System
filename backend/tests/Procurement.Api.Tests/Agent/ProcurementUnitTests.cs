@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Procurement.Api.Agent;
 using Procurement.Core.Domain.Enums;
 using Procurement.Infrastructure.Seeding;
@@ -185,14 +187,54 @@ public class ProcurementUnitTests
 
         Assert.Null(ProcurementAgentConfiguration.Validate(options, "sk-test-value"));
         Assert.Contains("not supported", ProcurementAgentConfiguration.Validate(new ProcurementAgentOptions { Provider = "Other" }, "k"));
+        Assert.Contains("No model", ProcurementAgentConfiguration.Validate(new ProcurementAgentOptions { Model = " " }, "k"));
         Assert.NotNull(ProcurementAgentConfiguration.Validate(new ProcurementAgentOptions { MaxRetries = 99 }, "k"));
     }
 
     [Fact]
-    public void Environment_key_is_used_only_when_no_configured_key_exists()
+    public void User_secret_precedes_configured_and_environment_fallback_keys()
     {
         Assert.Equal("from-config", ProcurementAgentConfiguration.ResolveApiKey(new ProcurementAgentOptions { ApiKey = "from-config" }, _ => "from-env"));
+        Assert.Equal("from-secret", ProcurementAgentConfiguration.ResolveApiKey(new ProcurementAgentOptions { ApiKey = "from-config" }, _ => "from-env", "from-secret"));
         Assert.Equal("from-env", ProcurementAgentConfiguration.ResolveApiKey(new ProcurementAgentOptions(), _ => "from-env"));
+        Assert.Equal("from-env", ProcurementAgentConfiguration.ResolveApiKey(new ProcurementAgentOptions { ApiKey = " " }, _ => "from-env"));
+    }
+
+    [Fact]
+    public void Registration_binds_the_openai_model_and_initializes_the_client_without_a_network_call()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ProcurementAgent:Provider"] = "OpenAI",
+            ["ProcurementAgent:Model"] = "gpt-5.4-mini",
+            ["ProcurementAgent:ApiKey"] = "unit-test-only-key",
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddProcurementAgent(configuration);
+
+        using var provider = services.BuildServiceProvider();
+        var model = provider.GetRequiredService<IProcurementModel>();
+        var options = provider.GetRequiredService<ProcurementAgentOptions>();
+
+        Assert.IsType<MafProcurementModel>(model);
+        Assert.Null(model.ConfigurationProblem);
+        Assert.Equal("gpt-5.4-mini", options.Model);
+        Assert.Null(options.ApiKey); // the key is not retained on the options object
+    }
+
+    [Fact]
+    public void Api_project_has_user_secrets_and_a_development_launch_profile_without_a_secret_in_source_configuration()
+    {
+        var apiDirectory = AgentSource.ApiProjectDirectory();
+        var project = File.ReadAllText(Path.Combine(apiDirectory, "Procurement.Api.csproj"));
+        var settings = File.ReadAllText(Path.Combine(apiDirectory, "appsettings.json"));
+        var launchSettings = File.ReadAllText(Path.Combine(apiDirectory, "Properties", "launchSettings.json"));
+
+        Assert.Contains("<UserSecretsId>", project, StringComparison.Ordinal);
+        Assert.DoesNotContain("ApiKey", settings, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("sk-", settings, StringComparison.Ordinal);
+        Assert.Contains("\"ASPNETCORE_ENVIRONMENT\": \"Development\"", launchSettings, StringComparison.Ordinal);
     }
 
     [Fact]

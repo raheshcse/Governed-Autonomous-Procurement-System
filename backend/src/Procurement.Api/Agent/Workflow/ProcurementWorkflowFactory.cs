@@ -6,6 +6,7 @@ namespace Procurement.Api.Agent;
 /// Builds the explicit, deterministic workflow graph (Microsoft Agent Framework):
 ///
 ///   intake -> normalize -> clarify --(missing info)--------------------------------> finalize
+///                             |      normalize --(a question or conversation)--> answer --> finalize
 ///                             |
 ///                             +--> plan -> search <-> (retry, bounded) ; search -> evaluate -> select -> finalize
 ///                                            |             evaluate --(nothing passes, retries left)--> search
@@ -19,6 +20,7 @@ public static class ProcurementWorkflowFactory
     {
         var intake = new IntakeStep(model, options);
         var normalize = new NormalizeStep(model, options);
+        var answer = new AnswerStep(model, options);
         var clarify = new ClarifyStep(model, options);
         var plan = new PlanStepNode(model, options);
         var search = new SearchStep(model, options);
@@ -33,7 +35,9 @@ public static class ProcurementWorkflowFactory
             .AddEdge(intake, finalize, condition: (object? m) => Done(m))
             .AddEdge(intake, normalize, condition: (object? m) => !Done(m))
             .AddEdge(normalize, finalize, condition: (object? m) => Done(m))
-            .AddEdge(normalize, clarify, condition: (object? m) => !Done(m))
+            .AddEdge(normalize, answer, condition: (object? m) => Is(m, Route.Answer))
+            .AddEdge(normalize, clarify, condition: (object? m) => !Done(m) && !Is(m, Route.Answer))
+            .AddEdge(answer, finalize)
             .AddEdge(clarify, finalize, condition: (object? m) => Done(m))
             .AddEdge(clarify, plan, condition: (object? m) => !Done(m))
             .AddEdge(plan, finalize, condition: (object? m) => Done(m))

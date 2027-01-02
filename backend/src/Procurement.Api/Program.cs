@@ -3,10 +3,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Procurement.Api.Agent;
 using Procurement.Api.Catalogue;
+using Procurement.Api.Conversations;
 using Procurement.Api.GovernanceAudit;
 using Procurement.Api.GovernanceAdapters;
 using Procurement.Api.Identity;
 using Procurement.Api.Operations;
+using Procurement.Api.Orders;
 using Procurement.Governance.Execution;
 using Procurement.Governance.Providers;
 using Procurement.Infrastructure.Budget;
@@ -15,6 +17,11 @@ using Procurement.Infrastructure.Stock;
 using Procurement.Infrastructure.Seeding;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// SQLite works synchronously: a request holds its worker thread while it waits for the disk. .NET starts with one thread per processor and then adds only one or two in a second,
+// so a burst of requests would wait for threads, not for the work, and an audit answer could come after its time limit. This only allows more threads sooner; it reserves none.
+ThreadPool.GetMinThreads(out var workers, out var completionPorts);
+ThreadPool.SetMinThreads(Math.Max(workers, 64), completionPorts);
 
 // Where the SQLite file lives: a "Procurement" connection string if one is configured,
 // otherwise backend/data/procurement.db (see DatabasePathResolver).
@@ -30,9 +37,11 @@ builder.Services.AddScoped<ICatalogueQueries, CatalogueQueries>();
 builder.Services.AddScoped<CatalogueSeeder>();
 builder.Services.AddScoped<BudgetSeeder>();
 builder.Services.AddScoped<StockReservationSeeder>();
+builder.Services.AddScoped<IConversationHistoryService, ConversationHistoryService>();
 
 // Phase 6.3: the database-backed budget evidence provider. Governance owns the interface; Infrastructure implements it.
 builder.Services.TryAddSingleton<IGovernanceClock, SystemGovernanceClock>();
+builder.Services.AddScoped<BudgetEvaluationScope>();
 builder.Services.TryAddScoped<IBudgetEvidenceProvider, DbBudgetEvidenceProvider>();
 
 // Phase 6.4: the database-backed stock and reservation evidence provider (same pattern, same lifetime as the DbContext).
@@ -45,12 +54,15 @@ builder.Services.AddProcurementGovernance(builder.Configuration);
 builder.Services.AddGovernanceAudit(builder.Configuration);
 
 // Phase 5: procurement agent (Microsoft Agent Framework). The OpenAI key comes only from user secrets or environment variables.
-builder.Services.AddProcurementAgent(builder.Configuration);
+builder.Services.AddProcurementAgent(builder.Configuration, builder.Environment);
 builder.Services.AddProblemDetails();
 
 // Phase 10: human accounts, sessions, roles and scopes. Registered after the agent, because it keeps each person's half-finished requests apart.
 builder.Services.AddHumanSessions();
 builder.Services.AddScoped<CostCentreDirectory>();
+
+// Phases 11 and 12: orders, human approval, simulated execution, evidence and reports.
+builder.Services.AddOrderWorkflow();
 
 // Phase 9: health checks for operators. They read only.
 builder.Services.AddOperationalHealth();

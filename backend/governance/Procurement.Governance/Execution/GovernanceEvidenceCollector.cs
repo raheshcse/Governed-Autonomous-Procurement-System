@@ -17,6 +17,7 @@ public sealed class GovernanceEvidenceCollector
     private readonly IProductRelevanceEvaluator? _relevanceEvaluator;
     private readonly IBudgetEvidenceProvider? _budgetProvider;
     private readonly IStockEvidenceProvider? _stockProvider;
+    private readonly IProposalUseEvidenceProvider? _useProvider;
 
     /// <summary>
     /// Creates the collector. Every provider is optional so that a deployment without (for example) budget evidence still evaluates
@@ -27,7 +28,8 @@ public sealed class GovernanceEvidenceCollector
         ISupplierEvidenceProvider? supplierProvider = null,
         IProductRelevanceEvaluator? relevanceEvaluator = null,
         IBudgetEvidenceProvider? budgetProvider = null,
-        IStockEvidenceProvider? stockProvider = null)
+        IStockEvidenceProvider? stockProvider = null,
+        IProposalUseEvidenceProvider? useProvider = null)
     {
         ArgumentNullException.ThrowIfNull(clock);
         _clock = clock;
@@ -35,6 +37,7 @@ public sealed class GovernanceEvidenceCollector
         _relevanceEvaluator = relevanceEvaluator;
         _budgetProvider = budgetProvider;
         _stockProvider = stockProvider;
+        _useProvider = useProvider;
     }
 
     /// <summary>Seals the proposal, takes the evaluation time once, and gathers all evidence.</summary>
@@ -92,7 +95,12 @@ public sealed class GovernanceEvidenceCollector
             () => _stockProvider!.GetReservationsAsync(proposal.SupplierId, proposal.ProductId, cancellationToken),
             cancellationToken).ConfigureAwait(false);
 
-        var bundle = new GovernanceEvidenceBundle(supplier, relevance, allocation, commitments, onHand, reservations);
+        var use = await FetchAsync<ProposalUseEvidence>(
+            "Proposal use", _useProvider, string.IsNullOrWhiteSpace(proposal.RunId) ? "the proposal has no run id" : null,
+            () => _useProvider!.GetUseAsync(proposal.RunId!, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+
+        var bundle = new GovernanceEvidenceBundle(supplier, relevance, allocation, commitments, onHand, reservations) { ProposalUse = use };
         return new GovernanceCandidate(sealedProposal, proposal, bundle, now);
     }
 

@@ -6,7 +6,7 @@ import { matchesSearch, tokenise } from '../utils/catalogue';
 /** Shown on every assistant message so nobody mistakes this for the future agent. */
 export const DEMO_LABEL = 'Catalogue-only demonstration';
 export const DEMO_NOTE =
-  'No autonomous agent is running. Nothing was planned, checked for governance, approved or ordered. Autonomous procurement is planned for a later phase.';
+  'No autonomous agent is running. Nothing was planned, checked for governance, approved or ordered. Turn the offline demo mode off to ask the procurement agent.';
 
 export interface DemoReply {
   content: string;
@@ -32,7 +32,7 @@ export function buildDemoReply(message: string, industry: Industry, industryProd
   }
   if (industryProducts === null) {
     return {
-      content: 'The catalogue is not available right now, so I cannot search it. Use the retry button in the catalogue panel once the API is reachable.',
+      content: 'The catalogue is not available right now, so I cannot search it. Use the reload button on the Catalogue page once the API is reachable.',
       matchedProductIds: [],
     };
   }
@@ -42,13 +42,13 @@ export function buildDemoReply(message: string, industry: Industry, industryProd
 
   if (matches.length === 0) {
     return {
-      content: `I could not find ${industry.displayName} catalogue items matching those words. Try a product name or SKU, or browse the catalogue panel.`,
+      content: `I could not find ${industry.displayName} catalogue items matching those words. Try a product name or SKU, or browse the Catalogue page.`,
       matchedProductIds: [],
     };
   }
 
   const shown = matches.slice(0, MAX_MATCHES);
-  const more = matches.length > shown.length ? ` Showing the first ${shown.length}; refine the words or use the catalogue panel to see the rest.` : '';
+  const more = matches.length > shown.length ? ` Showing the first ${shown.length}; refine the words or use the Catalogue page to see the rest.` : '';
   return {
     content: `Found ${matches.length} matching ${matches.length === 1 ? 'item' : 'items'} in the ${industry.displayName} catalogue.${more} Select an item to see its catalogue details.`,
     matchedProductIds: shown.map((p) => p.id),

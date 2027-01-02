@@ -22,10 +22,19 @@ TestResults/
 *.runtimeconfig.json
 artifacts/
 .nuget/
+*.binlog
+
+# Test coverage reports
+*.coverage
+*.coveragexml
+coverage.*.xml
+coverage.json
 
 # ==========================================
 # LOCAL DATABASES AND GENERATED LEDGERS
 # ==========================================
+# Everything in this folder is made on this computer (databases, ledgers, keys, backups). Only the empty folder is kept.
+backend/data/*
 backend/data/*.db
 backend/data/*.db-shm
 backend/data/*.db-wal
@@ -48,6 +57,11 @@ appsettings.Production.json
 *.pem
 *.pfx
 *.p12
+*.p8
+*.jks
+*.publishsettings
+id_rsa*
+id_ed25519*
 
 # ==========================================
 # FRONTEND / NODE
@@ -56,6 +70,8 @@ node_modules/
 dist/
 coverage/
 .npm/
+.vite/
+vite.config.*.timestamp-*
 .eslintcache
 *.tsbuildinfo
 
@@ -91,6 +107,8 @@ tmp/
 temp/
 *.tmp
 *.bak
+*.orig
+*.rej
 
 # ==========================================
 # OS FILES
@@ -117,6 +135,13 @@ backend/governance/Procurement.Governance/README.md
 # Working archives
 /Claude outputs/
 *.zip
+*.7z
+*.tgz
+*.tar.gz
+
+# Published output and crash dumps
+publish/
+*.dmp
 
 # Databases and backups anywhere
 *.db
@@ -134,9 +159,22 @@ backend/governance/Procurement.Governance/README.md
 !backend/tools/VerbaLedgerCompatibility/fixtures/*.jsonl.b64
 identity-keys/
 
-# Certificates and local configuration
+# Certificates, credentials and local configuration
 *.cer
 *.crt
+*.der
+*.p7b
 *.snk
+*.keystore
+*.ppk
+*.env
+credentials.json
+client_secret*.json
 appsettings.Local.json
+appsettings.Staging.json
 *.secrets.json
+
+# Order workflow: evidence ledger, checkpoint and signing key (made beside the database)
+*.order-evidence/
+*.order-checkpoint/
+*.order-keys/

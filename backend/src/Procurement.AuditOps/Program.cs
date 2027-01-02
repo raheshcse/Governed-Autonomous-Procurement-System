@@ -26,7 +26,8 @@ const string usage = """
       lift-quarantine      --custody FOLDER --log FILE --registry FILE --root KEYID --min-registry-version N --incident ID
       start-successor      --custody FOLDER --log FILE --registry FILE --root KEYID --min-registry-version N --incident ID --ledger-id NEWID --ledger NEWFILE
       backup               --out NEWFOLDER [--procurement-db FILE] [--audit-db FILE] [--identity-db FILE] [--custody FOLDER] [--checkpoints-folder FOLDER] [--registry FILE] [--reports FOLDER] [--log FILE]
-                           (--custody also copies the ledger. Private keys are never copied. Note the manifest fingerprint somewhere else)
+                           [--order-ledger FILE --order-checkpoint FILE] [--order-keys FOLDER]
+                           (--order-keys copies the public keys only. --custody also copies the ledger. Private keys are never copied. Note the manifest fingerprint somewhere else)
       verify-backup        --backup FOLDER [--manifest-sha256 HASH]
       restore              --backup FOLDER --to NEWFOLDER | --to-original yes --manifest-sha256 HASH [--keep-existing yes] [--custody FOLDER|none]
                            (never overwrites. A ledger that goes back to its place is under quarantine until two people decide.
@@ -182,7 +183,7 @@ try
             Console.WriteLine($"Successor ledger {next.LedgerId} is set up. The old ledger file was not changed.");
             return 0;
         case "backup":
-            string[] parts = ["--procurement-db", "--audit-db", "--identity-db", "--custody", "--checkpoints-folder", "--registry", "--reports", "--log"];
+            string[] parts = ["--procurement-db", "--audit-db", "--identity-db", "--custody", "--checkpoints-folder", "--registry", "--reports", "--log", "--order-ledger", "--order-checkpoint", "--order-keys"];
             if (o.Keys.FirstOrDefault(k => k != "--out" && !parts.Contains(k)) is not null || !parts.Any(o.ContainsKey))
             {
                 throw new ArgumentException("Unknown option, or nothing to copy was named. A mistyped name must not become a backup with a part missing.");
@@ -192,6 +193,7 @@ try
             {
                 ProcurementDatabase = o.GetValueOrDefault("--procurement-db"), AuditDatabase = o.GetValueOrDefault("--audit-db"), IdentityDatabase = o.GetValueOrDefault("--identity-db"), CustodyFolder = o.GetValueOrDefault("--custody"), CheckpointsFolder = o.GetValueOrDefault("--checkpoints-folder"),
                 RegistryFile = o.GetValueOrDefault("--registry"), ReportsFolder = o.GetValueOrDefault("--reports"), IncidentsFile = o.GetValueOrDefault("--log"),
+                OrderLedgerFile = o.GetValueOrDefault("--order-ledger"), OrderCheckpointFile = o.GetValueOrDefault("--order-checkpoint"), OrderKeyFolder = o.GetValueOrDefault("--order-keys"),
             }, Need("--out"), DateTimeOffset.UtcNow);
             if (copy.Items.Any(i => i.Name == "databases/governance-audit.db") && !o.ContainsKey("--custody"))
             {
@@ -204,6 +206,17 @@ try
             {
                 Console.WriteLine("WARNING: the ledger or its custody files are damaged, cut or missing. The copy is good as evidence only.");
                 return 34;
+            }
+
+            if (AuditBackup.OrderLedgerChainIsWhole(Need("--out"), copy) is false)
+            {
+                Console.WriteLine("WARNING: the order evidence ledger is damaged. The copy is good as evidence only.");
+                return 34;
+            }
+
+            if (o.ContainsKey("--procurement-db") && !o.ContainsKey("--order-ledger"))
+            {
+                Console.WriteLine("NOTE: the orders were copied without their evidence ledger. If there are orders, make the backup again with --order-ledger and --order-checkpoint.");
             }
 
             return 0;
@@ -226,6 +239,11 @@ try
             if (back.Restored.Any(p => Path.GetFileName(p).EndsWith("identity.db", StringComparison.OrdinalIgnoreCase)))
             {
                 Console.WriteLine("NOTE: the accounts are as they were at the backup. Someone disabled since then is active again, and old passwords and sessions count again. Run Procurement.IdentityAdmin list and end-sessions --all yes before the API starts.");
+            }
+
+            if (back.Restored.Any(p => Path.GetFileName(p).EndsWith("procurement.db", StringComparison.OrdinalIgnoreCase)))
+            {
+                Console.WriteLine("NOTE: orders, approvals and budget commitments are as they were at the backup. Restore the order ledger and its checkpoint from the same backup, and look at the Auditor's Ledger events page before people go on.");
             }
 
             Console.WriteLine($"{back.Restored.Count} file(s) restored.{(back.Quarantined ? " The ledger is under quarantine. Run the verifier, then let two people decide." : string.Empty)}");

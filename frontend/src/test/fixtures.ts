@@ -1,5 +1,5 @@
 import type { Session } from '../auth/types';
-import type { CategoryDto, ProcurementRunResponse, ProductDto, ProposalOffer, SupplierDto } from '../api/types';
+import type { CategoryDto, OutcomeReason, OutcomeState, ProcurementRunResponse, ProductDto, ProposalOffer, SupplierDto } from '../api/types';
 
 export const suppliers: SupplierDto[] = [
   { id: 1, name: 'Pacific Office Supplies Ltd', complianceStatus: 'Approved', createdAtUtc: '2026-12-01T00:00:00Z', productCount: 1 },
@@ -63,14 +63,28 @@ const baseRun: ProcurementRunResponse = {
   runId: 'run-1', conversationId: 'conv-1', status: 'ProposalReady', message: 'I recommend the masks. This is a recommendation only; no order has been created.',
   originalRequest: 'I need 10 boxes of masks', industryCode: 'healthcare', industryName: 'Healthcare', normalizedRequest: null, missingInformation: [], plan: null,
   proposal: { recommended: offer, alternatives: [], explanation: 'Best match that passed validation.', unknowns: ['Delivery times, shipping costs, taxes and supplier quality scores are not in the catalogue and are unknown.'] },
-  rejectedCandidates: [], assumptions: [], warnings: ['No budget was given, so the budget check was not applied.'], purchaseOrderCreated: false,
+  rejectedCandidates: [], assumptions: [], warnings: ['No delivery location was given.'], purchaseOrderCreated: false,
   notice: 'No purchase order has been created or submitted. This is a recommendation only.',
+  recommendationId: 'run-1',
+  costCentre: { code: 'MFG-001', department: 'Manufacturing', chosenAutomatically: false },
+  outcome: {
+    state: 'Ready', title: 'Your recommendation is ready!', message: 'We found a suitable product and everything is ready. You can submit this request for approval.',
+    reasons: [], nextSteps: [], canSubmit: true,
+  },
 };
 
 export const proposalRun: ProcurementRunResponse = baseRun;
 
+/** Words of the internal checks and their evidence. A requester's page must hold none of them, also not in what is hidden. */
+export const INTERNAL = /\b(INV|PRE)-\d|gamma|\bVSL\b|pre-?node|invariant|headroom|ledger|signature|governance (check|preview|result|clear)/i;
+
+/** The same recommendation with a result that stops it, as the server words it. */
+export const stoppedRun = (state: OutcomeState, reasons: OutcomeReason[], nextSteps: string[] = [], title = "We couldn't proceed with this recommendation."): ProcurementRunResponse => ({
+  ...baseRun, outcome: { state, title, message: 'It cannot be submitted for approval as it is.', reasons, nextSteps, canSubmit: false },
+});
+
 export const clarificationRun: ProcurementRunResponse = {
-  ...baseRun, status: 'ClarificationNeeded', message: 'I need a little more information before I search: How many units do you need?',
+  ...baseRun, status: 'ClarificationNeeded', message: 'I need a little more information before I search: How many units do you need?', outcome: null, recommendationId: null, costCentre: null,
   missingInformation: [{ field: 'quantity', question: 'How many units do you need?' }], proposal: null, warnings: [],
 };
 
@@ -84,22 +98,114 @@ export const requesterSession: Session = {
  * Replaces fetch with a fake API that serves the fixtures. Pass failing=true to simulate an outage.
  * runs: what POST /api/procurement/runs answers (a run body, or { status, detail } for an error); posts records the request bodies.
  */
-export function mockApi(options: { failing?: boolean; status?: number; runs?: ProcurementRunResponse | { status: number; detail?: string } | 'network'; delayMs?: number } = {}) {
+export function mockApi(options: { failing?: boolean; status?: number; historyStatus?: number; deleteStatus?: number; historyDelayMs?: number; runs?: ProcurementRunResponse | { status: number; detail?: string } | 'network'; delayMs?: number } = {}) {
   const calls: string[] = [];
   const posts: unknown[] = [];
+  const deletes: string[] = [];
+  const conversations: Array<{ id: string; title: string; industryCode: string | null; createdAtUtc: string; lastUpdatedAtUtc: string; messageCount: number }> = [];
+  const messages = new Map<string, Array<{
+    id: number;
+    role: 'User' | 'Assistant';
+    content: string;
+    createdAtUtc: string;
+    source: 'agent' | 'offline-demo' | null;
+    run: ProcurementRunResponse | null;
+    costCentreCode: string | null;
+    matchedProductIds: number[] | null;
+  }>>();
+  let conversationSequence = 0;
+  let messageSequence = 0;
+  const now = () => new Date(Date.now() + conversationSequence * 1000).toISOString();
+  const addMessage = (conversationId: string, role: 'user' | 'assistant', content: string, source: 'agent' | 'offline-demo' | null, run: ProcurementRunResponse | null, costCentreCode: string | null = null, matchedProductIds: number[] | null = null) => {
+    const items = messages.get(conversationId) ?? [];
+    items.push({ id: ++messageSequence, role: role === 'user' ? 'User' : 'Assistant', content, createdAtUtc: now(), source, run, costCentreCode, matchedProductIds });
+    messages.set(conversationId, items);
+    const conversation = conversations.find((item) => item.id === conversationId);
+    if (conversation) {
+      if (conversation.title === 'New Chat' && role === 'user') conversation.title = content.length > 120 ? `${content.slice(0, 119)}…` : content;
+      conversation.lastUpdatedAtUtc = now();
+      conversation.messageCount = items.length;
+    }
+  };
   const fake = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    const method = init?.method ?? 'GET';
     calls.push(url);
+    if (method === 'DELETE') deletes.push(url);
     if (url.endsWith('/api/auth/session')) return new Response(JSON.stringify(requesterSession), { status: 200 });
+    if (url.includes('/api/assistant/conversations')) {
+      if (url.includes('/offline-turns') && method === 'POST') {
+        const id = decodeURIComponent(url.split('/api/assistant/conversations/')[1].split('/')[0]);
+        const body = JSON.parse(String(init?.body ?? '{}')) as { userMessage: string; assistantMessage: string; matchedProductIds: number[] };
+        addMessage(id, 'user', body.userMessage, null, null);
+        addMessage(id, 'assistant', body.assistantMessage, 'offline-demo', null, null, body.matchedProductIds);
+        return new Response(null, { status: 204 });
+      }
+      if (url.endsWith('/api/assistant/conversations') && method === 'POST') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { industryCode?: string };
+        const id = `conv-${++conversationSequence}`;
+        const timestamp = now();
+        const conversation = { id, title: 'New Chat', industryCode: body.industryCode ?? null, createdAtUtc: timestamp, lastUpdatedAtUtc: timestamp, messageCount: 0 };
+        conversations.unshift(conversation);
+        messages.set(id, []);
+        return new Response(JSON.stringify(conversation), { status: 201, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.endsWith('/api/assistant/conversations') && method === 'DELETE') {
+        conversations.length = 0;
+        messages.clear();
+        return new Response(null, { status: 204 });
+      }
+      const match = url.match(/\/api\/assistant\/conversations\/([^/?]+)(?:\?.*)?$/);
+      if (match && method === 'DELETE') {
+        if (options.deleteStatus) return new Response('{}', { status: options.deleteStatus });
+        const id = decodeURIComponent(match[1]);
+        const index = conversations.findIndex((item) => item.id === id);
+        if (index < 0) return new Response('{}', { status: 404 });
+        conversations.splice(index, 1);
+        messages.delete(id);
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes('/api/assistant/conversations?')) {
+        if (options.historyDelayMs) await new Promise((resolve) => setTimeout(resolve, options.historyDelayMs));
+        if (options.historyStatus) return new Response('{}', { status: options.historyStatus });
+        const query = new URL(url, 'http://localhost').searchParams;
+        const skip = Number(query.get('skip') ?? 0);
+        const take = Number(query.get('take') ?? 50);
+        const page = conversations.slice(skip, skip + take);
+        return new Response(JSON.stringify({ conversations: page, hasMore: skip + take < conversations.length, nextSkip: skip + page.length }), { status: 200 });
+      }
+      if (match && method === 'GET') {
+        const id = decodeURIComponent(match[1]);
+        const conversation = conversations.find((item) => item.id === id);
+        if (!conversation) return new Response('{}', { status: 404 });
+        const all = messages.get(id) ?? [];
+        const query = new URL(url, 'http://localhost').searchParams;
+        const before = Number(query.get('beforeMessageId') ?? Number.MAX_SAFE_INTEGER);
+        const take = Number(query.get('take') ?? 100);
+        const older = all.filter((item) => item.id < before);
+        const page = older.slice(-take);
+        const hasMore = older.length > page.length;
+        return new Response(JSON.stringify({
+          conversation,
+          messages: page,
+          hasMore,
+          nextBeforeMessageId: hasMore ? page[0]?.id ?? null : null,
+        }), { status: 200 });
+      }
+    }
     if (url.endsWith('/api/procurement/runs')) {
-      posts.push(JSON.parse(String(init?.body ?? '{}')));
+      const request = JSON.parse(String(init?.body ?? '{}')) as { message: string; conversationId?: string; costCentreCode?: string };
+      posts.push(request);
+      if (request.conversationId) addMessage(request.conversationId, 'user', request.message, null, null);
       if (options.delayMs) await new Promise((resolve) => setTimeout(resolve, options.delayMs));
       const runs = options.runs ?? proposalRun;
       if (runs === 'network') throw new TypeError('network down');
       if ('status' in runs && typeof runs.status === 'number') {
         return new Response(JSON.stringify({ title: 'x', detail: runs.detail }), { status: runs.status, headers: { 'Content-Type': 'application/problem+json' } });
       }
-      return new Response(JSON.stringify(runs), { status: 200 });
+      const result = { ...runs, conversationId: request.conversationId ?? runs.conversationId };
+      if (request.conversationId) addMessage(request.conversationId, 'assistant', result.message, 'agent', result, request.costCentreCode ?? null);
+      return new Response(JSON.stringify(result), { status: 200 });
     }
     if (options.failing) throw new TypeError('network down');
     if (options.status) return new Response('{}', { status: options.status });
@@ -107,5 +213,5 @@ export function mockApi(options: { failing?: boolean; status?: number; runs?: Pr
     return body ? new Response(JSON.stringify(body), { status: 200 }) : new Response('{}', { status: 404 });
   });
   vi.stubGlobal('fetch', fake);
-  return { calls, posts, fake };
+  return { calls, posts, deletes, fake };
 }

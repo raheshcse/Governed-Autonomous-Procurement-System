@@ -1,20 +1,13 @@
-/* Phase 10: sign-in, account pages, and who is signed in. Uses the tokens and components that exist already. */
-.centred {
-  display: grid;
-  place-items: center;
-  min-height: 100%;
-  padding: 24px 16px;
-}
-
+/* Sign-in and the pages about accounts. */
 .sign-in {
   display: grid;
-  gap: 16px;
+  gap: var(--s4);
   width: min(100%, 420px);
   padding: 28px;
   background: var(--surface);
   border: 1px solid var(--line);
+  border-top: 4px solid var(--forest);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
 }
 
 .sign-in__brand {
@@ -22,198 +15,46 @@
   align-items: center;
   gap: 10px;
   font-weight: 650;
-  font-size: 14px;
 }
 
-.sign-in__title,
-.page__title {
-  font-size: 22px;
-  font-weight: 650;
+.sign-in__title {
+  font-size: var(--text-2xl);
 }
 
-.sign-in__help,
-.muted,
-.field__hint {
-  font-size: 13px;
-  color: var(--ink-soft);
+.sign-in .form .btn {
+  justify-self: stretch;
 }
 
-.form {
-  display: grid;
-  gap: 12px;
-  justify-items: stretch;
-}
-
-.panel .form {
-  max-width: 420px;
-}
-
-.form__error {
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--bad-bg);
-  color: var(--bad-ink);
-  font-size: 14px;
-}
-
-.input {
-  width: 100%;
-  padding: 9px 11px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  font-size: 16px;
-}
-
-.link--block {
-  margin-left: 0;
+.sign-in .link {
   justify-self: start;
-  font-size: 14px;
-}
-
-.who {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: auto;
-  min-width: 0;
-}
-
-.who__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-}
-
-.who .btn {
-  flex-shrink: 0;
-}
-
-.notice--bar {
-  margin: 12px 24px 0;
-}
-
-.workspace--single {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.workspace--single .workspace__catalogue {
-  width: 100%;
-  max-width: 900px;
-}
-
-.view-tabs {
-  overflow-x: auto;
-}
-
-.view-tabs__tab {
-  white-space: nowrap;
-}
-
-.page {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 20px 24px;
-  display: grid;
-  gap: 16px;
-  align-content: start;
 }
 
 .accounts {
   display: grid;
-  gap: 12px;
+  gap: var(--s3);
 }
 
-.panel {
-  display: grid;
-  gap: 10px;
-  padding: 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  overflow-wrap: anywhere;
-}
-
-.panel h2 {
-  font-size: 16px;
-  font-weight: 650;
-}
-
-.panel details {
-  display: grid;
-}
-
-.panel details .form {
-  margin-top: 12px;
-}
-
-.panel summary {
-  cursor: pointer;
-  font-weight: 600;
+.account__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s5);
+  color: var(--ink-soft);
 }
 
 .scopes {
   display: grid;
-  gap: 4px;
-  font-size: 14px;
+  gap: var(--s1);
 }
 
-.actions {
+.scopes li {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--s3);
 }
 
-.badge--account-active {
-  background: var(--ok-bg);
-  color: var(--ok-ink);
-}
-
-.badge--account-disabled,
-.badge--account-lockedout {
-  background: var(--bad-bg);
-  color: var(--bad-ink);
-}
-
-.badge--account-nopassword {
-  background: var(--warn-bg);
-  color: var(--warn-ink);
-}
-
-.table-wrap {
-  overflow-x: auto;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 14px;
-}
-
-.table th,
-.table td {
-  padding: 8px 12px;
-  text-align: left;
-  border-bottom: 1px solid var(--line);
-}
-
-.table td:first-child {
-  white-space: nowrap;
-}
-
-@media (max-width: 640px) {
-  .who {
-    width: 100%;
-    margin-left: 0;
-    justify-content: space-between;
-  }
-
-  .page {
-    padding: 16px;
-  }
+.account__forms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--s5);
+  margin-top: var(--s3);
 }

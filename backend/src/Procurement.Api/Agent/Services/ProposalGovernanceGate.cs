@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Procurement.Api.GovernanceAudit;
 using Procurement.Api.Operations;
 using Procurement.Governance.Models;
@@ -16,12 +17,22 @@ public sealed record ProposalGovernanceSummary(
     GovernanceAuditSummary? Audit = null);
 
 /// <summary>One of the six conditions, with its public result and the policy's own finding messages.</summary>
-public sealed record GovernanceConditionSummary(string Code, bool Passed, string Outcome, IReadOnlyList<string> Findings);
+/// <summary>The two Gamma values are for the order evidence; the run response does not carry them.</summary>
+public sealed record GovernanceConditionSummary(
+    string Code, bool Passed, string Outcome, IReadOnlyList<string> Findings,
+    [property: JsonIgnore] double? Gamma = null, [property: JsonIgnore] double? RequiredGamma = null);
 
 /// <summary>Reads the governance state of a proposal. The application calls it; the agent never does.</summary>
 public interface IProposalGovernanceGate
 {
     Task<ProposalGovernanceSummary> EvaluateAsync(ProcurementRunState run, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The same checks for a proposal that the order workflow built from a stored order (submission, approval, execution). Each call is a new, separately recorded
+    /// evaluation. An implementation that does not offer it answers "not cleared".
+    /// </summary>
+    Task<ProposalGovernanceSummary> EvaluateProposalAsync(GovernanceProposal proposal, CancellationToken cancellationToken) =>
+        Task.FromResult(ProposalGovernanceGate.NotEvaluated("Error"));
 }
 
 /// <summary>
@@ -58,10 +69,12 @@ public sealed class ProposalGovernanceGate : IProposalGovernanceGate
     {
         ArgumentNullException.ThrowIfNull(run);
         var governanceProposal = Map(run);
-        if (governanceProposal is null)
-        {
-            return NotEvaluated();
-        }
+        return governanceProposal is null ? NotEvaluated() : await EvaluateProposalAsync(governanceProposal, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<ProposalGovernanceSummary> EvaluateProposalAsync(GovernanceProposal proposal, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(proposal);
 
         // One id per evaluation (D2). It is created before evaluation so every outcome, including an error, can be recorded under it.
         var decisionId = Guid.NewGuid().ToString("D");
@@ -70,7 +83,7 @@ public sealed class ProposalGovernanceGate : IProposalGovernanceGate
         ProposalGovernanceSummary summary;
         try
         {
-            decision = await _governance.EvaluateAsync(governanceProposal, cancellationToken).ConfigureAwait(false);
+            decision = await _governance.EvaluateAsync(proposal, cancellationToken).ConfigureAwait(false);
             summary = Summarize(decision);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -80,14 +93,14 @@ public sealed class ProposalGovernanceGate : IProposalGovernanceGate
         catch (Exception ex)
         {
             // Fail closed: log the cause on the server, return only a generic "not cleared".
-            _logger.LogError("Governance evaluation failed for run {RunId} ({ErrorType}); the recommendation is not cleared.", run.RunId, ex.GetType().Name); // the text could hold a path or data
+            _logger.LogError("Governance evaluation failed for run {RunId} ({ErrorType}); the recommendation is not cleared.", proposal.RunId, ex.GetType().Name); // the text could hold a path or data
             summary = NotEvaluated("Error");
         }
 
         // The audit step is OUTSIDE the evaluation try block above on purpose (Q1): nothing it does can turn Allowed or Denied into Error.
         // It reports beside the decision, never inside it, and the summary above is returned unchanged apart from the added audit object.
-        var audit = await RecordAuditAsync(decisionId, run.RunId, decision).ConfigureAwait(false);
-        OperationalLog.Decision(_logger, run.RunId, summary, audit, clock.Elapsed);
+        var audit = await RecordAuditAsync(decisionId, proposal.RunId, decision).ConfigureAwait(false);
+        OperationalLog.Decision(_logger, proposal.RunId ?? string.Empty, summary, audit, clock.Elapsed);
         return summary with { Audit = audit };
     }
 
@@ -120,14 +133,10 @@ public sealed class ProposalGovernanceGate : IProposalGovernanceGate
     }
 
     /// <summary>Builds the governance proposal from the validated recommended offer. Returns null when there is nothing to govern.</summary>
-    internal static GovernanceProposal? Map(ProcurementRunState run)
-    {
-        if (run.Proposal?.Recommended is not { } offer)
-        {
-            return null;
-        }
+    internal static GovernanceProposal? Map(ProcurementRunState run) => run.Proposal?.Recommended is { } offer ? Map(run, offer) : null;
 
-        return new GovernanceProposal(
+    /// <summary>The proposal that this product would be. A refused product gives one too, so that governance can say which rule is in the way.</summary>
+    internal static GovernanceProposal Map(ProcurementRunState run, ProposalOffer offer) => new(
             RunId: run.RunId,
             ConversationId: run.ConversationId,
             OriginalRequest: run.Message,
@@ -145,12 +154,13 @@ public sealed class ProposalGovernanceGate : IProposalGovernanceGate
             UnitPriceCents: offer.UnitPriceCents,
             Currency: offer.Currency,
             TotalCents: offer.TotalCents);
-    }
+
+    private static double? Finite(double? value) => value is { } v && double.IsFinite(v) ? v : null;
 
     internal static ProposalGovernanceSummary Summarize(GovernanceDecision decision)
     {
         var conditions = decision.Conditions
-            .Select(c => new GovernanceConditionSummary(c.Code, c.Passed, c.Outcome.ToString(), c.Findings.Select(f => f.Message).ToArray()))
+            .Select(c => new GovernanceConditionSummary(c.Code, c.Passed, c.Outcome.ToString(), c.Findings.Select(f => f.Message).ToArray(), Finite(c.GammaHat), Finite(c.RequiredGammaHat)))
             .ToArray();
         var cleared = decision.Kind == GovernanceDecisionKind.Allowed;
         return new ProposalGovernanceSummary(true, decision.Kind.ToString(), cleared, ProcurementApproved: false, conditions, cleared ? EvaluatedNotice : NotClearedNotice);

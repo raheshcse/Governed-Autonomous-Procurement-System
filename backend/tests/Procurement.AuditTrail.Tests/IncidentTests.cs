@@ -309,12 +309,50 @@ public class IncidentTests
         var (w, _, _) = await OpenAsync();
         await using var __ = w;
 
-        await Task.WhenAll(Enumerable.Range(0, 40).Select(n => Task.Run(() => w.Incidents().Report("CODE_" + n % 10, "component", null, "ref-" + n))));
+        // Each writer waits up to 5 seconds for its turn, and every turn writes through to the disk. On a slow disk 40 writers need longer than that, and the last ones are told "busy".
+        // Then nothing was stored (see the next test) and the writer tries again, as IncidentProblemSink does. What must never happen is a lost, doubled or damaged incident.
+        await Task.WhenAll(Enumerable.Range(0, 40).Select(n => Task.Run(() =>
+        {
+            while (true)
+            {
+                try
+                {
+                    return w.Incidents().Report("CODE_" + n % 10, "component", null, "ref-" + n);
+                }
+                catch (TimeoutException)
+                {
+                }
+            }
+        }))).WaitAsync(TimeSpan.FromMinutes(2));
 
         var view = w.Incidents().Read();
         Assert.Empty(view.Problems);
         Assert.Equal(11, view.Incidents.Count);
         Assert.All(view.Incidents.Skip(1), i => Assert.Equal(4, i.Occurrences));
+    }
+
+    [Fact]
+    public async Task A_busy_store_refuses_a_report_without_storing_any_of_it_so_trying_again_counts_it_once()
+    {
+        var (w, _, _) = await OpenAsync();
+        await using var __ = w;
+        var hurried = new IncidentLog(w.IncidentsPath, gateLimit: TimeSpan.FromMilliseconds(50));
+        var before = Directory.GetFiles(Path.GetDirectoryName(w.IncidentsPath)!).Order(StringComparer.Ordinal).Select(f => (f, new FileInfo(f).Length)).ToList();
+        var stored = File.ReadAllText(w.IncidentsPath);
+
+        using (DurableFile.TakeGate(w.IncidentsPath + ".gate", TimeSpan.FromSeconds(5)))
+        {
+            Assert.Throws<TimeoutException>(() => hurried.Report("CODE_BUSY", "component", null, "ref-busy"));
+        }
+
+        Assert.Equal(stored, File.ReadAllText(w.IncidentsPath));
+        Assert.Equal(before, Directory.GetFiles(Path.GetDirectoryName(w.IncidentsPath)!).Order(StringComparer.Ordinal).Select(f => (f, new FileInfo(f).Length)).ToList());
+
+        hurried.Report("CODE_BUSY", "component", null, "ref-busy");
+
+        var view = w.Incidents().Read();
+        Assert.Empty(view.Problems);
+        Assert.Equal(1, Assert.Single(view.Incidents, i => i.Code == "CODE_BUSY").Occurrences);
     }
 
     // ---------- the sink inside the application ----------

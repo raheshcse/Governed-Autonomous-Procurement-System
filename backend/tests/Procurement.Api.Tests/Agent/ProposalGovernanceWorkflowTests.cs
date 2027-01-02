@@ -11,6 +11,7 @@ using Procurement.Governance.Models;
 using Procurement.Governance.Policies;
 using Procurement.Governance.Specifications;
 using RunStatus = Procurement.Api.Agent.RunStatus;
+using Procurement.Api.Tests.Identity;
 
 namespace Procurement.Api.Tests.Agent;
 
@@ -206,10 +207,11 @@ public class ProposalGovernanceWorkflowTests : IClassFixture<CatalogueApiFactory
     [Fact]
     public async Task The_real_endpoint_returns_a_governance_result_and_without_a_cost_centre_PRE_01_fails_closed()
     {
-        var response = await Client().PostAsJsonAsync("/api/procurement/runs", new { message = "I need 1 item", industryCode = "general" }, JsonOptions);
+        var client = Client();
+        var response = await client.PostAsJsonAsync("/api/procurement/runs", new { message = "I need 1 item", industryCode = "general" }, JsonOptions);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var run = (await response.Content.ReadFromJsonAsync<ProcurementRunResponse>(JsonOptions))!;
+        var run = (await RecordedRun.WithAsync(TestSignIn.ApplicationOf(client), await response.Content.ReadFromJsonAsync<JsonElement>())).Deserialize<ProcurementRunResponse>(JsonOptions)!;
         Assert.Equal(RunStatus.ProposalReady, run.Status);
         Assert.True(run.Governance!.Evaluated);
         Assert.False(run.Governance.Cleared);
@@ -220,10 +222,11 @@ public class ProposalGovernanceWorkflowTests : IClassFixture<CatalogueApiFactory
     [Fact]
     public async Task The_real_endpoint_with_a_cost_centre_still_never_approves_or_orders()
     {
-        var response = await Client().PostAsJsonAsync(
+        var client = Client();
+        var response = await client.PostAsJsonAsync(
             "/api/procurement/runs", new { message = "I need 1 item", industryCode = "general", costCentreCode = "MFG-001" }, JsonOptions);
 
-        var run = (await response.Content.ReadFromJsonAsync<ProcurementRunResponse>(JsonOptions))!;
+        var run = (await RecordedRun.WithAsync(TestSignIn.ApplicationOf(client), await response.Content.ReadFromJsonAsync<JsonElement>())).Deserialize<ProcurementRunResponse>(JsonOptions)!;
         Assert.True(run.Governance!.Evaluated);
         Assert.Equal(6, run.Governance.Conditions.Count);
         Assert.False(run.Governance.ProcurementApproved);

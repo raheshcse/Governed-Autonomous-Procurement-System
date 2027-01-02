@@ -49,7 +49,7 @@ public static class GovernanceSpecificationVerifier
         void Check(bool condition, string description) => (condition ? passed : failed).Add(description);
 
         Check(specification.Name == ProcurementGovernanceSpecification.Name, "Specification name is 'Procurement Governance Specification'.");
-        Check(specification.Version == ProcurementGovernanceSpecification.SpecificationVersion, "Specification version is 1.0.0.");
+        Check(specification.Version == ProcurementGovernanceSpecification.SpecificationVersion, $"Specification version is {ProcurementGovernanceSpecification.SpecificationVersion}.");
         Check(
             specification.ApprovedBy.Name == ProcurementGovernanceSpecification.AuthorityName
             && specification.ApprovedBy.EscalationContact == ProcurementGovernanceSpecification.EscalationRole,

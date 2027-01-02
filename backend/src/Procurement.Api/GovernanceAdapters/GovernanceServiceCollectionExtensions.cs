@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Procurement.Governance.Execution;
+using Procurement.Infrastructure.Orders;
 using Procurement.Infrastructure.Suppliers;
 using Procurement.Governance.Policies;
 using Procurement.Governance.Providers;
@@ -46,6 +47,8 @@ public static class GovernanceServiceCollectionExtensions
 
         services.TryAddScoped<IProductRelevanceEvaluator, CatalogueProductRelevanceEvaluator>();
         services.TryAddScoped<ISupplierEvidenceProvider, DbSupplierEvidenceProvider>();
+        services.TryAddScoped<ProposalUseScope>();
+        services.TryAddScoped<IProposalUseEvidenceProvider, DbProposalUseEvidenceProvider>();
         services.TryAddSingleton<IVslAdapter>(_ => new MafAdapter(GovernanceAgentIdentity));
 
         services.TryAddScoped(sp => new GovernanceEvidenceCollector(
@@ -53,7 +56,8 @@ public static class GovernanceServiceCollectionExtensions
             sp.GetService<ISupplierEvidenceProvider>(),
             sp.GetService<IProductRelevanceEvaluator>(),
             sp.GetService<IBudgetEvidenceProvider>(),
-            sp.GetService<IStockEvidenceProvider>()));
+            sp.GetService<IStockEvidenceProvider>(),
+            sp.GetService<IProposalUseEvidenceProvider>()));
 
         services.TryAddScoped(sp => new ProcurementGovernanceService(
             sp.GetRequiredService<Specification>(),
