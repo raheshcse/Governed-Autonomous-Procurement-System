@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using Procurement.Core.Domain.Enums;
 
 namespace Procurement.Api.Agent;
@@ -20,6 +21,9 @@ public enum RunStatus
 
     /// <summary>The run could not finish (provider or model problem). Surfaced to the API as an error response.</summary>
     Failed,
+
+    /// <summary>The message was a question or conversation. It was answered from the saved conversation; nothing was searched, recommended or changed.</summary>
+    Answered,
 }
 
 public enum ValidationStatus
@@ -53,12 +57,20 @@ public sealed class ProcurementRunRequest
     [StringLength(64)]
     public string? ConversationId { get; init; }
 
+    /// <summary>A client-generated id for this submitted message, reused if the request is retried.</summary>
+    [StringLength(64, MinimumLength = 16)]
+    public string? ClientMessageId { get; init; }
+
     /// <summary>
-    /// Optional. The cost centre the purchase would be charged to. Governance (PRE-01) needs it to check budget headroom. It is NEVER guessed:
-    /// when it is missing the budget evidence is unavailable and governance does not clear the recommendation.
+    /// Optional. The cost centre the purchase would be charged to. Governance (PRE-01) needs it to check budget headroom. When it is left out, the server uses the
+    /// person's cost centre if there is exactly one. With several it is NEVER guessed: the budget evidence is then unavailable and governance does not clear the recommendation.
     /// </summary>
     [StringLength(64)]
     public string? CostCentreCode { get; init; }
+
+    /// <summary>The saved conversation, added by the server. It is never read from the request body.</summary>
+    [JsonIgnore]
+    public ConversationContext Context { get; init; } = ConversationContext.Empty;
 }
 
 /// <summary>The request after it was turned into structured fields. Null means "the user did not say".</summary>
@@ -110,7 +122,10 @@ public sealed record ProcurementProposal(
     string Explanation,
     IReadOnlyList<string> Unknowns);
 
-/// <summary>What the API returns for a run. <see cref="PurchaseOrderCreated"/> is always false in Phase 5.</summary>
+/// <summary>The order that a requester made from a recommendation. The agent never makes one; the conversation history adds it when a saved recommendation is read again.</summary>
+public sealed record SubmittedOrderReference(int Id, string OrderNumber, string Status, DateTime? SubmittedAtUtc);
+
+/// <summary>A run as the server records it, with the full governance result. The requester gets <see cref="Presentation.RequesterRunView"/> of it. A run itself never creates an order: <see cref="PurchaseOrderCreated"/> is false and <see cref="SubmittedOrder"/> is null in its answer.</summary>
 public sealed record ProcurementRunResponse(
     string RunId,
     string ConversationId,
@@ -128,9 +143,31 @@ public sealed record ProcurementRunResponse(
     IReadOnlyList<string> Warnings,
     bool PurchaseOrderCreated,
     string Notice,
-    ProposalGovernanceSummary? Governance = null);
+    ProposalGovernanceSummary? Governance = null,
+    string? RecommendationId = null,
+    OrganisationalBudgetCheck? OrganisationalBudget = null,
+    SubmittedOrderReference? SubmittedOrder = null)
+{
+    /// <summary>What governance was asked about in this run, also when nothing could be recommended. For the evidence only: it is neither saved with the answer nor sent to anybody.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<GovernedCandidate> GovernedCandidates { get; init; } = [];
+}
+
+/// <summary>One product of a run together with what governance said about it.</summary>
+public sealed record GovernedCandidate(ProposalOffer Offer, ProposalGovernanceSummary Governance);
 
 public static class RunNotices
 {
     public const string NoOrder = "No purchase order has been created or submitted. This is a recommendation only.";
+
+    /// <summary>The end of the message of a recommendation. It is left out when the saved message is read after the recommendation was submitted.</summary>
+    public const string RecommendationOnly = " This is a recommendation only. Nothing is ordered until you submit it.";
+
+    /// <summary>The end that messages saved before this wording have. It stopped being true when the recommendation was submitted.</summary>
+    public const string EarlierRecommendationOnly = " This is a recommendation only; no order has been created.";
+
+    /// <summary>A warning in the record. A requester gets the reasons instead.</summary>
+    public const string NotCleared = "Governance did not clear this recommendation. See the governance result before acting on it.";
+
+    public const string AnswerOnly = "This is an explanation only. Nothing was recommended, approved, ordered or changed.";
 }

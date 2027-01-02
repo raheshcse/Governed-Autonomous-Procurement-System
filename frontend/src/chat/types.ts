@@ -16,8 +16,14 @@ export interface ChatMessage {
   source?: ChatSource;
   /** Assistant messages only: the agent could not answer; content is the (safe) error text. */
   isError?: boolean;
+  /** User messages, and error messages about one: the id under which the server knows the message. Sending it again under this id never asks twice. */
+  clientMessageId?: string;
+  /** Error messages only: the text that can be sent again. */
+  retryText?: string;
   /** Agent messages only: the full structured run result. */
   run?: ProcurementRunResponse;
+  /** The cost centre that run was made for. */
+  costCentreCode?: string | null;
   /** Offline-demo messages only: product ids from the catalogue that matched the request words. */
   matchedProductIds?: number[];
 }

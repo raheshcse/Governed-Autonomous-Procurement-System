@@ -1,82 +1,86 @@
-import { Boxes, MessageSquare, ScrollText, UserRound, Users } from 'lucide-react';
-import { VIEW_NAMES, type View } from '../../auth/views';
+import { BookOpenText, Boxes, ClipboardList, FileChartColumn, LayoutDashboard, MessageSquare, Scale, ScrollText, UserRound, Users, X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { groupViews, VIEW_NAMES, type View } from '../../auth/views';
 import { PRODUCT_NAME } from '../../config/app';
-
-const PLANNED = ['Approvals', 'Orders', 'Audit trail'];
 
 export function BrandMark() {
   return (
-    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true" focusable="false">
-      <rect width="32" height="32" rx="7" fill="#2b4fb8" />
-      <path d="M9 11h14l-1.6 9H10.6z M12 11V9.5a4 4 0 0 1 8 0V11" fill="none" stroke="#fff" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+    <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false">
+      <rect width="32" height="32" rx="6" fill="#14532d" />
+      <path d="M8 10h16M8 16h9M8 22h6" stroke="#f0fdf4" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="m17.5 21.5 2.8 2.8 5-6" fill="none" stroke="#4ade80" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
 
-const ICONS = { chat: MessageSquare, catalogue: Boxes, accounts: Users, events: ScrollText, account: UserRound };
+const ICONS: Record<View, typeof Boxes> = {
+  home: LayoutDashboard,
+  chat: MessageSquare,
+  catalogue: Boxes,
+  orders: ClipboardList,
+  accounts: Users,
+  governance: Scale,
+  'ledger-events': BookOpenText,
+  events: ScrollText,
+  report: FileChartColumn,
+  account: UserRound,
+};
 
 interface Props {
   /** The pages of the signed-in role, in order. */
   views: View[];
   /** Null when the address names a page this role does not have. */
   view: View | null;
+  /** On a small screen the menu lies over the page and is closed until it is asked for. */
+  open: boolean;
+  onClose: () => void;
   onViewChange: (view: View) => void;
 }
 
-/** Desktop navigation. On smaller screens the same view switch appears as tabs (see ViewTabs). */
-export function Sidebar({ views, view, onViewChange }: Props) {
-  return (
-    <aside className="sidebar" aria-label="Application">
-      <div className="sidebar__brand">
-        <BrandMark />
-        <span className="sidebar__name">{PRODUCT_NAME}</span>
-      </div>
-      <nav aria-label="Workspace views">
-        <ul className="nav">
-          {views.map((v) => {
-            const Icon = ICONS[v];
-            return (
-              <li key={v}>
-                <button type="button" className="nav__item" aria-current={view === v ? 'page' : undefined} onClick={() => onViewChange(v)}>
-                  <Icon size={18} aria-hidden="true" /> {VIEW_NAMES[v]}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
-      <div className="sidebar__planned">
-        <p className="sidebar__heading">Planned for later phases</p>
-        <ul>
-          {PLANNED.map((name) => (
-            <li key={name} className="planned-item">
-              {name}
-            </li>
-          ))}
-        </ul>
-        <p className="sidebar__note">Not available yet.</p>
-      </div>
-    </aside>
-  );
-}
+export function Sidebar({ views, view, open, onClose, onViewChange }: Props) {
+  const closeButton = useRef<HTMLButtonElement>(null);
 
-export function ViewTabs({ views, view, onViewChange }: Props) {
+  useEffect(() => {
+    if (!open) return;
+    closeButton.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   return (
-    <div className="view-tabs" role="tablist" aria-label="Workspace views">
-      {views.map((v) => (
-        <button
-          key={v}
-          type="button"
-          role="tab"
-          id={`tab-${v}`}
-          aria-selected={view === v}
-          aria-controls={`panel-${v}`}
-          className="view-tabs__tab"
-          onClick={() => onViewChange(v)}
-        >
-          {VIEW_NAMES[v]}
-        </button>
-      ))}
-    </div>
+    <>
+      {open && <div className="sidebar__backdrop" onClick={onClose} />}
+      <aside id="menu" className={`sidebar${open ? ' sidebar--open' : ''}`} aria-label="Application">
+        <div className="sidebar__brand">
+          <BrandMark />
+          <span className="sidebar__name">{PRODUCT_NAME}</span>
+          <button ref={closeButton} type="button" className="icon-btn sidebar__close" onClick={onClose} aria-label="Close menu">
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+        <nav className="nav" aria-label="Workspace views">
+          {groupViews(views).map((group) => (
+            <div key={group.name} className="nav__group">
+              <p className="nav__label">
+                {group.name}
+              </p>
+              <ul aria-label={group.name}>
+                {group.views.map((v) => {
+                  const Icon = ICONS[v];
+                  return (
+                    <li key={v}>
+                      <button type="button" className="nav__item" aria-current={view === v ? 'page' : undefined} onClick={() => onViewChange(v)}>
+                        <Icon size={18} aria-hidden="true" /> {VIEW_NAMES[v]}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </nav>
+      </aside>
+    </>
   );
 }

@@ -118,7 +118,7 @@ public sealed class IdentityDatabaseTests : IDisposable
         var path = Path.Combine(_folder, "procurement.db");
         await using var db = new ProcurementDbContext(new DbContextOptionsBuilder<ProcurementDbContext>().UseSqlite($"Data Source={path};Pooling=False").Options);
         await db.Database.MigrateAsync();
-        Assert.Equal(3, db.Database.GetAppliedMigrations().Count());
+        Assert.Equal(5, db.Database.GetAppliedMigrations().Count()); // the procurement migrations only
         Assert.DoesNotContain(await SchemaAsync(db), s => s.Contains("PasswordHash") || s.Contains("\"Users\""));
     }
 

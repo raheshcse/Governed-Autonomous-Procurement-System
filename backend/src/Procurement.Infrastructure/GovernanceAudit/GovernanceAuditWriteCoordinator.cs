@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Microsoft.Data.Sqlite;
+using Procurement.Core.Audit;
 
 namespace Procurement.Infrastructure.GovernanceAudit;
 
@@ -26,6 +27,12 @@ public sealed class GovernanceRegisterWriteOptions
 
     /// <summary>The pause before the next try when SQLite reports a short lock. It grows with each try. Default 25 ms.</summary>
     public TimeSpan LockRetryPause { get; set; } = TimeSpan.FromMilliseconds(25);
+
+    /// <summary>
+    /// How many new rows that are waiting for the write turn may be saved together in one transaction. Default 100. 1 gives every row its own transaction.
+    /// A commit costs a disk sync, so without this a burst of new decisions takes one sync per row and the last ones miss the answer limit on a slow disk.
+    /// </summary>
+    public int MaxRowsPerCommit { get; set; } = 100;
 }
 
 /// <summary>
@@ -37,7 +44,8 @@ public sealed class GovernanceRegisterWriteOptions
 /// This was reproduced on Linux with a deliberate 70 ms commit hold; the Windows commit time itself has not been measured. Here the waiting is asynchronous
 /// (no thread is blocked), in order, and bounded by <see cref="GovernanceRegisterWriteOptions.WriteTimeLimit"/>.
 /// Limits: the turn is per process and per full file path. Another process, or a second spelling of the same path (short names, links), falls back to SQLite's own 1 second wait.
-/// Capacity is about one save per commit time (about 14 per second at 70 ms), and each decision makes up to three writes when a ledger writer exists.
+/// New rows that are waiting at the same time are saved together (<see cref="GovernanceRegisterWriteOptions.MaxRowsPerCommit"/>), so a burst costs a few commits and not one each.
+/// Status updates are still one commit each (about 14 per second at 70 ms), and each decision makes two of them when a ledger writer exists.
 /// SQLite's own busy timeout is kept as the second line of defence for other processes and for readers.
 /// </summary>
 public static class GovernanceAuditWriteCoordinator
@@ -47,7 +55,17 @@ public static class GovernanceAuditWriteCoordinator
     {
         private int _pending;
 
+        private int _saving;
+
         internal SemaphoreSlim Gate { get; } = new(1, 1);
+
+        /// <summary>New rows that wait to be saved together.</summary>
+        internal ConcurrentQueue<WaitingRow> Rows { get; } = new();
+
+        /// <summary>True for the one caller that must start the saver of <see cref="Rows"/>. The saver ends with <see cref="StopSaving"/>.</summary>
+        internal bool TryStartSaving() => Interlocked.CompareExchange(ref _saving, 1, 0) == 0;
+
+        internal void StopSaving() => Interlocked.Exchange(ref _saving, 0);
 
         internal int Pending => Volatile.Read(ref _pending);
 
@@ -64,6 +82,31 @@ public static class GovernanceAuditWriteCoordinator
         }
 
         internal void Leave() => Interlocked.Decrement(ref _pending);
+    }
+
+    /// <summary>
+    /// One new row that waits to be saved together with the others that wait.
+    /// It can be taken (to be saved) or withdrawn (its caller gave up), never both, so a caller that was told "not saved" never has a row stored later.
+    /// </summary>
+    internal sealed class WaitingRow(GovernanceDecisionRecord record)
+    {
+        private const int Waiting = 0;
+        private const int Taken = 1;
+        private const int Withdrawn = 2;
+
+        private readonly TaskCompletionSource<bool> _stored = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _state;
+
+        internal GovernanceDecisionRecord Record => record;
+
+        /// <summary>Set only for a row that the saver took. True: it is committed. False: that commit failed and nothing was stored, so the row's own caller saves it.</summary>
+        internal Task<bool> Stored => _stored.Task;
+
+        internal bool TryTake() => Interlocked.CompareExchange(ref _state, Taken, Waiting) == Waiting;
+
+        internal bool TryWithdraw() => Interlocked.CompareExchange(ref _state, Withdrawn, Waiting) == Waiting;
+
+        internal void Answer(bool stored) => _stored.TrySetResult(stored);
     }
 
     private static readonly ConcurrentDictionary<string, Turn> Turns = new(StringComparer.OrdinalIgnoreCase);

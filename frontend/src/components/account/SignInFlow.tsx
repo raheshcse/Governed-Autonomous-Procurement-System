@@ -38,9 +38,9 @@ export function SignInFlow({ session, notice, onSession }: Props) {
         {session.stage === 'SignedOut' && <Password onSession={onSession} />}
         {session.stage === 'PasswordChangeRequired' && <PasswordForm onSession={onSession} />}
         {session.stage === 'SignedOut' ? (
-          <p className="sign-in__help">No account, or a forgotten password? Ask your administrator.</p>
+          <p className="muted">No account, or a forgotten password? Ask your administrator.</p>
         ) : (
-          <button type="button" className="link link--block" onClick={() => signOut().then(onSession, () => window.location.reload())}>
+          <button type="button" className="link" onClick={() => signOut().then(onSession, () => window.location.reload())}>
             Cancel and sign in as somebody else
           </button>
         )}

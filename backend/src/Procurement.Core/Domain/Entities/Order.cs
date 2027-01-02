@@ -39,6 +39,30 @@ public class Order
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 
+    // ---- Phases 11 and 12: the order as a signed-in person submitted it. All of this is part of the snapshot that is hashed and approved. ----
+
+    /// <summary>The account that submitted the order. Null only for rows from before the order workflow. Never taken from the client.</summary>
+    public string? RequesterUserId { get; set; }
+
+    /// <summary>The saved recommendation this order came from (the agent run id). One recommendation can become one order.</summary>
+    public string? RecommendationId { get; set; }
+
+    public string Department { get; set; } = string.Empty;
+    public string CostCentreCode { get; set; } = string.Empty;
+    public string CategoryName { get; set; } = string.Empty;
+    public string IndustryCode { get; set; } = string.Empty;
+    public string ItemDescription { get; set; } = string.Empty;
+    public int SupplierId { get; set; }
+    public string SupplierName { get; set; } = string.Empty;
+    public string Currency { get; set; } = Domain.Currency.Code;
+    public DateTime? SubmittedAtUtc { get; set; }
+
+    /// <summary>The governance decision that applies now (submission, approval or execution, whichever was last).</summary>
+    public string? LatestDecisionId { get; set; }
+
+    /// <summary>Goes up with every status change. Two people acting on the same row at once cannot both succeed.</summary>
+    public int Revision { get; set; }
+
     public List<OrderLine> Lines { get; set; } = new();
     public List<ApprovalRecord> ApprovalRecords { get; set; } = new();
     public SimulatedExecution? SimulatedExecution { get; set; }

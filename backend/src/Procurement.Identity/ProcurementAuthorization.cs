@@ -13,6 +13,11 @@ public static class Policies
     public const string ReadCatalogue = "ReadCatalogue";
     public const string RequestProcurement = "RequestProcurement";
     public const string ReadSecurityEvents = "ReadSecurityEvents";
+    public const string ReadLedgerEvents = "ReadLedgerEvents";
+    public const string ViewOrders = "ViewOrders";
+    public const string DecideOrders = "DecideOrders";
+    public const string ReadOrderEvidence = "ReadOrderEvidence";
+    public const string ViewGovernance = "ViewGovernance";
 }
 
 public enum ProcurementOperation
@@ -111,5 +116,13 @@ public static class HumanPrincipalExtensions
         options.AddPolicy(Policies.ReadCatalogue, Human(SessionStage.Full).RequireRole(HumanRoles.Requester, HumanRoles.Approver, HumanRoles.Auditor).Build());
         options.AddPolicy(Policies.RequestProcurement, Human(SessionStage.Full).RequireRole(HumanRoles.Requester).Build());
         options.AddPolicy(Policies.ReadSecurityEvents, Human(SessionStage.Full).RequireRole(HumanRoles.Auditor).Build());
+        options.AddPolicy(Policies.ReadLedgerEvents, Human(SessionStage.Full).RequireRole(HumanRoles.Auditor).Build());
+        // Orders (Phases 11 and 12). Which orders a person sees is decided per order by the handler; these only say who may ask at all.
+        options.AddPolicy(Policies.ViewOrders, Human(SessionStage.Full).RequireRole(HumanRoles.Requester, HumanRoles.Approver, HumanRoles.Auditor, HumanRoles.Administrator).Build());
+        options.AddPolicy(Policies.DecideOrders, Human(SessionStage.Full).RequireRole(HumanRoles.Approver).Build());
+        // The rules and their results. What each role gets of it is decided by the service.
+        options.AddPolicy(Policies.ViewGovernance, Human(SessionStage.Full).RequireRole(HumanRoles.Administrator, HumanRoles.Auditor).Build());
+        // The signed evidence with the ledger, signatures and Gamma. An approver gets what the decision needs with the order itself.
+        options.AddPolicy(Policies.ReadOrderEvidence, Human(SessionStage.Full).RequireRole(HumanRoles.Auditor).Build());
     }
 }

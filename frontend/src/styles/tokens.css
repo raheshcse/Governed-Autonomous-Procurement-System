@@ -1,34 +1,67 @@
+/* The design tokens: every colour, size and distance of the application comes from here. */
 :root {
-  --font: 'Inter', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  /* type */
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --font-code: 'Cascadia Mono', Consolas, ui-monospace, Menlo, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
 
-  --ink: #1a2233;
-  --ink-soft: #4a566b;
-  --ink-faint: #6b7689;
-  --line: #dde2ea;
-  --line-strong: #c3cbd8;
+  /* brand */
+  --navy: #102a43;
+  --navy-raised: #1c3b58;
+  --navy-ink: #e3ebf3;
+  --navy-faint: #a9bccf;
+  --forest: #14532d;
+  --forest-strong: #0e3f22;
+  --fresh: #16a34a;
+  --mint: #f0fdf4;
+
+  /* neutral surfaces and text */
+  --ink: #102a43;
+  --ink-soft: #3d5165;
+  --ink-faint: #586b7d;
   --surface: #ffffff;
-  --canvas: #f4f6f9;
-  --nav: #17213a;
-  --nav-ink: #dbe2f1;
-  --nav-faint: #93a0bd;
+  --canvas: #f4f6f8;
+  --line: #dbe2e9;
+  --line-strong: #b9c5d1;
+  --field-line: #7f90a1;
 
-  --accent: #2b4fb8;
-  --accent-strong: #1f3d96;
-  --accent-soft: #e8edfb;
-  --focus: #1f6fe0;
+  /* status. The text always says the same as the colour. */
+  --ok-bg: #e6f7ec;
+  --ok-ink: #14532d;
+  --ok-line: #a7dcb9;
+  --warn-bg: #fdf3dc;
+  --warn-ink: #754600;
+  --warn-line: #ecc97a;
+  --bad-bg: #fdeceb;
+  --bad-ink: #96201a;
+  --bad-line: #f0b9b5;
+  --bad-solid: #b42318;
+  --info-bg: #e7eef5;
+  --info-ink: #1c3b58;
+  --neutral-bg: #eaeef2;
+  --neutral-ink: #3d5165;
 
-  --ok-bg: #e5f4ea;
-  --ok-ink: #1d6b3a;
-  --warn-bg: #fdf1d9;
-  --warn-ink: #8a5a00;
-  --bad-bg: #fbe6e4;
-  --bad-ink: #a12a22;
-  --neutral-bg: #eceff4;
-  --neutral-ink: #4a566b;
+  /* distance */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
 
+  /* shape */
   --radius: 8px;
-  --radius-sm: 6px;
-  --shadow: 0 1px 2px rgb(20 30 55 / 8%), 0 1px 3px rgb(20 30 55 / 6%);
-  --shadow-lg: 0 12px 32px rgb(20 30 55 / 22%);
-  --sidebar-w: 232px;
+  --radius-sm: 5px;
+  --shadow: 0 1px 2px rgb(16 42 67 / 7%);
+  --shadow-lg: 0 16px 40px rgb(16 42 67 / 28%);
+  --focus: #16a34a;
+
+  /* layout. Breakpoints (used in media queries): 1100px sidebar becomes a menu, 720px tables become lists. */
+  --sidebar-w: 236px;
+  --page-w: 1240px;
+  --control-h: 36px;
 }

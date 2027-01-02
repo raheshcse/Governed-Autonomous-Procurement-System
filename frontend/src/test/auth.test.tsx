@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '../App';
 import type { Role, Session, Stage } from '../auth/types';
-import { viewFromHash, viewsFor } from '../auth/views';
+import { routeFromHash, viewsFor } from '../auth/views';
 import { categories, products, suppliers } from './fixtures';
 
 const user = (role: Role, over: Partial<NonNullable<Session['user']>> = {}): Session => ({
@@ -138,16 +138,17 @@ describe('the steps between password and application', () => {
 
 describe('signed in', () => {
   it.each<[Role, string[]]>([
-    ['Administrator', ['Accounts', 'My account']],
-    ['Requester', ['Assistant', 'Catalogue', 'My account']],
-    ['Approver', ['Catalogue', 'My account']],
-    ['Auditor', ['Catalogue', 'Security events', 'My account']],
+    ['Administrator', ['Overview', 'Orders', 'Accounts', 'Governance Centre', 'My account']],
+    ['Requester', ['Overview', 'Assistant', 'Orders', 'Catalogue', 'My account']],
+    ['Approver', ['Overview', 'Orders', 'Catalogue', 'My account']],
+    ['Auditor', ['Overview', 'Orders', 'Catalogue', 'Governance Centre', 'Ledger events', 'Security events', 'Compliance report', 'My account']],
   ])('shows the %s only the pages of that role', async (role, pages) => {
     server(user(role));
     render(<App />);
     await screen.findByRole('button', { name: 'Sign out' });
     expect(navigation()).toEqual(pages);
-    expect(screen.queryByRole('heading', { name: 'Assistant' }) !== null).toBe(role === 'Requester');
+    expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ask the assistant' }) !== null).toBe(role === 'Requester');
   });
 
   it('refuses a page of another role without asking for its data, and says when a page does not exist', async () => {
@@ -163,6 +164,14 @@ describe('signed in', () => {
     expect(await screen.findByText('There is no such page')).toBeInTheDocument();
   });
 
+  it('does not request Ledger Events for an unauthorized direct URL', async () => {
+    window.location.hash = '#/ledger-events';
+    const api = server(user('Requester'));
+    render(<App />);
+    expect(await screen.findByText('You are not allowed to see this page')).toBeInTheDocument();
+    expect(api.requests.map((r) => r.path)).toEqual(['/api/auth/session']);
+  });
+
   it('signs out with the token of the session and goes back to the sign-in form', async () => {
     const api = server(user('Auditor'), (_, path) => (path === '/api/auth/logout' ? { body: at('SignedOut') } : undefined));
     render(<App />);
@@ -173,6 +182,7 @@ describe('signed in', () => {
   });
 
   it('says so when the sign-out did not reach the server', async () => {
+    window.location.hash = '#/account';
     server(user('Auditor'), (_, path) => (path === '/api/auth/logout' ? { status: 500 } : undefined));
     render(<App />);
     await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
@@ -192,6 +202,7 @@ describe('signed in', () => {
   });
 
   it('lets the Administrator manage others after a confirmation, but not the own account', async () => {
+    window.location.hash = '#/accounts';
     const account = (id: string, isMe: boolean) => ({ id, email: `${id}@example.test`, role: 'Approver', status: 'Active', passwordSet: true, lastSignInAtUtc: null, isMe, scopes: [] });
     const api = server(user('Administrator'), (method, path) =>
       path === '/api/admin/accounts' && method === 'GET' ? { body: [account('me', true), account('other', false)] } : path.startsWith('/api/admin/accounts/') ? { status: 204 } : undefined,
@@ -203,7 +214,7 @@ describe('signed in', () => {
     expect(screen.queryByText(/second factor/i)).not.toBeInTheDocument();
     await userEvent.click(within(other).getByRole('button', { name: 'Disable' }));
     expect(api.requests.some((r) => r.path.endsWith('/disable'))).toBe(false);
-    await userEvent.click(within(other).getByRole('button', { name: 'Yes' }));
+    await userEvent.click(within(screen.getByRole('alertdialog', { name: 'Disable this account?' })).getByRole('button', { name: 'Disable account' }));
     await waitFor(() => expect(api.requests.find((r) => r.path === '/api/admin/accounts/other/disable')?.csrf).toBe('csrf-Administrator'));
     await userEvent.click(within(other).getByText('Role and scope'));
     await userEvent.type(within(other).getByLabelText('Department'), 'Manufacturing');
@@ -218,7 +229,7 @@ describe('signed in', () => {
 
 describe('page rules', () => {
   it('reads the page from the address', () => {
-    expect([viewFromHash(''), viewFromHash('#/'), viewFromHash('#/events'), viewFromHash('#/root')]).toEqual([null, null, 'events', 'unknown']);
+    expect(['', '#/', '#/events', '#/root'].map((hash) => routeFromHash(hash).view)).toEqual([null, null, 'events', 'unknown']);
     expect(viewsFor('Nobody' as Role)).toEqual(['account']);
   });
 });

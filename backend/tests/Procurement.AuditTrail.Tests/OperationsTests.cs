@@ -34,7 +34,7 @@ public class OperationsTests
         {
             var (http, status, checks, _) = await HealthAsync(host);
             Assert.Equal((HttpStatusCode.OK, "Healthy"), (http, status));
-            Assert.Equal(["audit-incidents", "audit-ledger", "audit-register", "governance-specification", "identity-database", "procurement-agent", "procurement-database"], checks.Keys.Order());
+            Assert.Equal(["audit-incidents", "audit-ledger", "audit-register", "governance-specification", "identity-database", "order-evidence", "procurement-agent", "procurement-database"], checks.Keys.Order());
             Assert.All(checks.Values, v => Assert.Equal("Healthy OK", v));
         }
 
@@ -203,7 +203,8 @@ public class OperationsTests
     private static Dictionary<string, string?> Suitable() => new()
     {
         ["AllowedHosts"] = "procurement.example", ["Startup:SeedSampleData"] = "false", ["Startup:ApplyMigrations"] = "false", ["ConnectionStrings:Procurement"] = "Data Source=/srv/a.db", ["ConnectionStrings:GovernanceAudit"] = "Data Source=/srv/b.db", ["ConnectionStrings:Identity"] = "Data Source=/srv/c.db", ["Identity:KeyFolder"] = "/srv/keys",
-        ["GovernanceAudit:Ledger:Enabled"] = "true", ["GovernanceAudit:Ledger:VerifierReportPath"] = "/srv/r/latest.json", ["GovernanceAudit:Incidents:LogPath"] = "/srv/i.jsonl", ["Logging:LogLevel:Default"] = "Information",
+        ["GovernanceAudit:Ledger:Enabled"] = "true", ["GovernanceAudit:Ledger:VerifierReportPath"] = "/srv/r/latest.json", ["GovernanceAudit:Incidents:LogPath"] = "/srv/i.jsonl",
+        ["Orders:Ledger:Path"] = "/srv/orders/ledger.jsonl", ["Orders:Ledger:CheckpointPath"] = "/mnt/other/checkpoint.json", ["Orders:KeyFolder"] = "/srv/order-keys", ["Logging:LogLevel:Default"] = "Information",
     };
 
     private static IConfiguration Build(Dictionary<string, string?> values) => new ConfigurationBuilder().AddInMemoryCollection(values).Build();
@@ -221,6 +222,10 @@ public class OperationsTests
     [InlineData("GovernanceAudit:Ledger:Enabled", null, "CFG_LEDGER_WRITER_OFF")]
     [InlineData("GovernanceAudit:Ledger:VerifierReportPath", "", "CFG_VERIFIER_REPORT_NOT_USED")]
     [InlineData("GovernanceAudit:Incidents:LogPath", null, "CFG_INCIDENT_LOG_OFF")]
+    [InlineData("Orders:Ledger:Path", null, "CFG_ORDER_LEDGER_LOCATION_NOT_SET")]
+    [InlineData("Orders:KeyFolder", " ", "CFG_ORDER_KEY_FOLDER_NOT_SET")]
+    [InlineData("Orders:Ledger:CheckpointPath", null, "CFG_ORDER_CHECKPOINT_NOT_APART")]
+    [InlineData("Orders:Ledger:CheckpointPath", "/srv/orders/checkpoint.json", "CFG_ORDER_CHECKPOINT_NOT_APART")]
     [InlineData("Logging:Console:LogLevel:Microsoft", "debug", "CFG_LOGS_TOO_DETAILED")]
     [InlineData("Logging:LogLevel:Default", "Trace", "CFG_LOGS_TOO_DETAILED")]
     public void Every_development_setting_is_named(string key, string? value, string code)
@@ -276,6 +281,9 @@ public class OperationsTests
         settings["GovernanceAudit__Ledger__CustodyFolder"] = Path.Combine(w.Folder, "custody");
         settings["GovernanceAudit__Ledger__VerifierReportPath"] = Path.Combine(w.ReportsFolder, "latest.json");
         settings["GovernanceAudit__Incidents__LogPath"] = w.IncidentsPath;
+        settings["Orders__Ledger__Path"] = Path.Combine(w.Folder, "order-ledger", "ledger.jsonl");
+        settings["Orders__Ledger__CheckpointPath"] = Path.Combine(w.Folder, "order-checkpoint", "checkpoint.json");
+        settings["Orders__KeyFolder"] = Path.Combine(w.Folder, "order-keys");
         settings["ASPNETCORE_ENVIRONMENT"] = "Production";
         settings["DOTNET_ENVIRONMENT"] = "Production";
         settings["ASPNETCORE_URLS"] = "http://127.0.0.1:0";
@@ -307,6 +315,9 @@ public class OperationsTests
             Assert.NotNull(address);
             using var client = new HttpClient { BaseAddress = new Uri(address!) };
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
+            // The first request after a start also loads the database code of all the checks. On a busy computer that alone can take longer than the 3 seconds each check has.
+            // This test is about the settings, so it judges the second answer. A problem that stays is still there then.
+            using var first = await client.GetAsync("/health/ready");
             var ready = JsonDocument.Parse(await client.GetStringAsync("/health/ready")).RootElement;
             var bad = ready.GetProperty("checks").EnumerateArray().Where(c => c.GetProperty("status").GetString() != "Healthy").Select(c => c.GetProperty("code").GetString()!).ToArray();
             Assert.Equal(["AGENT_NOT_CONFIGURED"], bad);

@@ -36,6 +36,9 @@ internal sealed class VerifiedLedger
 
     public int Count => _hashes.Count;
 
+    /// <summary>Every decision id that a record names.</summary>
+    public IReadOnlyCollection<string> Decisions => _byDecision.Keys;
+
     /// <summary>The same rule as <see cref="GovernanceAuditLedgerWriter.TipFits"/>, for the ledger that was checked last.</summary>
     public bool TipFits(KnownTip tip) => tip.Sequence < 0 || (tip.Sequence < _hashes.Count && _hashes[(int)tip.Sequence] == tip.EntryHash);
 

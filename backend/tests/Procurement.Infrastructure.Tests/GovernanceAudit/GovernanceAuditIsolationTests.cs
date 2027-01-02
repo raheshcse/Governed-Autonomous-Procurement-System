@@ -53,11 +53,11 @@ public class GovernanceAuditIsolationTests
         var procurementApplied = procurement.Database.GetAppliedMigrations().ToArray();
         var auditApplied = audit.Database.GetAppliedMigrations().ToArray();
 
-        Assert.Equal(3, procurementApplied.Length); // the three existing migrations, not one more
+        Assert.Equal(5, procurementApplied.Length); // the procurement migrations (the fourth is the order workflow, the fifth the conversation history), none of the audit ones
         Assert.DoesNotContain(procurementApplied, m => m.Contains("Governance", StringComparison.OrdinalIgnoreCase));
         var only = Assert.Single(auditApplied);
         Assert.EndsWith("_AddGovernanceDecisionRegister", only);
-        Assert.Equal(3, procurement.Database.GetMigrations().Count());
+        Assert.Equal(5, procurement.Database.GetMigrations().Count());
         Assert.Single(audit.Database.GetMigrations());
     }
 

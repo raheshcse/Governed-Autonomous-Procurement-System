@@ -14,6 +14,12 @@ public interface IProcurementRunService
     Task<ProcurementRunResponse> RunAsync(ProcurementRunRequest request, CancellationToken cancellationToken);
 }
 
+/// <summary>Is told that a run is about to be governed, so that this is recorded before there is a result. The run learns nothing from it, and it cannot change the run.</summary>
+public interface IRecommendationEvidence
+{
+    Task GovernanceStartsAsync(string runId, IReadOnlyList<ProposalOffer> candidates);
+}
+
 /// <summary>
 /// Runs one procurement workflow. It reads the catalogue only through <see cref="ICatalogueQueries"/> (via the toolbox),
 /// keeps state in memory, and never creates an order. A failed run is thrown as <see cref="ProcurementModelException"/>
@@ -29,6 +35,10 @@ public sealed class ProcurementRunService : IProcurementRunService
     private readonly IConversationContextStore _store;
     private readonly ILogger _logger;
     private readonly IProposalGovernanceGate? _governance;
+    private readonly IRecommendationEvidence? _evidence;
+
+    /// <summary>The most refused products that governance is asked about in one run. The evidence names the others with the backend's own reasons.</summary>
+    internal const int MaxGovernedRefusals = 5;
 
     public ProcurementRunService(
         ICatalogueQueries queries,
@@ -36,8 +46,10 @@ public sealed class ProcurementRunService : IProcurementRunService
         ProcurementAgentOptions options,
         IConversationContextStore store,
         ILogger<ProcurementRunService>? logger = null,
-        IProposalGovernanceGate? governance = null)
+        IProposalGovernanceGate? governance = null,
+        IRecommendationEvidence? evidence = null)
     {
+        _evidence = evidence;
         _governance = governance;
         _logger = (ILogger?)logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
         _queries = queries;
@@ -65,6 +77,7 @@ public sealed class ProcurementRunService : IProcurementRunService
         var state = new ProcurementRunState(Guid.NewGuid().ToString("N"), conversationId, message, industry, previous, toolbox)
         {
             CostCentreCode = request.CostCentreCode,
+            Context = request.Context,
         };
 
         var finished = await ExecuteAsync(state, cancellationToken);
@@ -78,14 +91,45 @@ public sealed class ProcurementRunService : IProcurementRunService
         {
             _store.Save(conversationId, industry.Code, finished.Request);
         }
-        else
+        else if (finished.Status != RunStatus.Answered) // a question in between does not end a request that waits for its last details
         {
             _store.Remove(conversationId);
         }
 
         // Governance runs AFTER the agent finished and AFTER the backend validated and priced the proposal. It only reads; it cannot approve or order.
+        var refused = Refused(finished);
+        if (_evidence is not null && (finished.Proposal is not null || refused.Count > 0))
+        {
+            await _evidence.GovernanceStartsAsync(finished.RunId, finished.Proposal is { } proposal ? [proposal.Recommended] : refused);
+        }
+
         var governance = await EvaluateGovernanceAsync(finished, cancellationToken);
-        return ToResponse(finished, governance);
+        return ToResponse(finished, governance) with
+        {
+            GovernedCandidates = finished.Proposal is { } ready && governance is not null
+                ? [new GovernedCandidate(ready.Recommended, governance)]
+                : await EvaluateRefusedAsync(finished, refused, cancellationToken),
+        };
+    }
+
+    /// <summary>The products that are what was asked for and still cannot be recommended. A product that is something else was only a search result: nothing was decided about it.</summary>
+    private static List<ProposalOffer> Refused(ProcurementRunState finished) =>
+        finished.Status != RunStatus.NoEligibleCandidates ? []
+            : finished.Offers.Where(o => !o.PassedValidation && o.Checks.Any(c => c is { Code: "relevance", Status: ValidationStatus.Passed })).Take(MaxGovernedRefusals).ToList();
+
+    /// <summary>
+    /// Asks governance about products that the backend already refused, so that the refusal has a governance decision of its own. It can only add a reason: whatever the answer is,
+    /// the run has no recommendation, and nothing can be submitted.
+    /// </summary>
+    private async Task<IReadOnlyList<GovernedCandidate>> EvaluateRefusedAsync(ProcurementRunState finished, IReadOnlyList<ProposalOffer> refused, CancellationToken cancellationToken)
+    {
+        var governed = new List<GovernedCandidate>(refused.Count);
+        foreach (var offer in refused)
+        {
+            governed.Add(new GovernedCandidate(offer, await GuardedAsync(finished, g => g.EvaluateProposalAsync(ProposalGovernanceGate.Map(finished, offer), cancellationToken), cancellationToken)));
+        }
+
+        return governed;
     }
 
     /// <summary>
@@ -99,6 +143,11 @@ public sealed class ProcurementRunService : IProcurementRunService
             return null;
         }
 
+        return await GuardedAsync(finished, g => g.EvaluateAsync(finished, cancellationToken), cancellationToken);
+    }
+
+    private async Task<ProposalGovernanceSummary> GuardedAsync(ProcurementRunState finished, Func<IProposalGovernanceGate, Task<ProposalGovernanceSummary>> ask, CancellationToken cancellationToken)
+    {
         if (_governance is null)
         {
             return ProposalGovernanceGate.NotEvaluated();
@@ -106,7 +155,7 @@ public sealed class ProcurementRunService : IProcurementRunService
 
         try
         {
-            return await _governance.EvaluateAsync(finished, cancellationToken);
+            return await ask(_governance);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -176,7 +225,7 @@ public sealed class ProcurementRunService : IProcurementRunService
 
         if (governance is { Cleared: false })
         {
-            warnings.Add("Governance did not clear this recommendation. See the governance result before acting on it.");
+            warnings.Add(RunNotices.NotCleared);
         }
 
         return new ProcurementRunResponse(
@@ -195,7 +244,7 @@ public sealed class ProcurementRunService : IProcurementRunService
             s.Assumptions.Distinct().ToList(),
             warnings.Distinct().ToList(),
             PurchaseOrderCreated: false,
-            RunNotices.NoOrder,
+            s.Status == RunStatus.Answered ? RunNotices.AnswerOnly : RunNotices.NoOrder,
             governance);
     }
 }

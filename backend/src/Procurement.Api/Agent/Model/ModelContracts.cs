@@ -7,6 +7,10 @@ namespace Procurement.Api.Agent;
 
 public sealed class NormalizedRequestDraft
 {
+    [JsonPropertyName("intent")]
+    [Description("What the message is. 'procurement': the user wants a product recommended, found, bought or ordered, changes such a request, or answers a question about it. 'question': the user asks about, or wants an explanation of, an earlier recommendation, a governance check, an order or how this works. 'conversation': a greeting, thanks or other talk.")]
+    public string? Intent { get; set; }
+
     [JsonPropertyName("item_description")]
     [Description("What the user wants to buy, in their words (for example 'safety helmets'). Null if not stated.")]
     public string? ItemDescription { get; set; }
@@ -44,6 +48,13 @@ public sealed class NormalizedRequestDraft
     public List<string> AdditionalConstraints { get; set; } = new();
 }
 
+public sealed class AnswerDraft
+{
+    [JsonPropertyName("answer")]
+    [Description("The answer to the user's last message, in plain text, at most about 150 words.")]
+    public string Answer { get; set; } = string.Empty;
+}
+
 public sealed class PlanStepDraft
 {
     [JsonPropertyName("kind")]
@@ -79,7 +90,10 @@ public sealed class SelectionDraft
 
 // ---- Inputs handed to the model layer ----
 
-public sealed record NormalizationInput(string Message, string IndustryName, NormalizedRequest? Previous);
+public sealed record NormalizationInput(string Message, string IndustryName, NormalizedRequest? Previous, ConversationContext Context);
+
+/// <summary>A question, and everything it may be answered from.</summary>
+public sealed record AnswerInput(string Message, string IndustryName, ConversationContext Context, NormalizedRequest? OpenRequest);
 
 public sealed record PlanningInput(NormalizedRequest Request, string IndustryName, IReadOnlyList<PlanStepKind> AllowedSteps);
 
@@ -117,6 +131,9 @@ public interface IProcurementModel
 
     Task<NormalizedRequestDraft> NormalizeAsync(NormalizationInput input, CancellationToken cancellationToken);
 
+    /// <summary>Answers a question about the conversation from the recorded facts in the input. It has no tools: it can look nothing up and change nothing.</summary>
+    Task<AnswerDraft> AnswerAsync(AnswerInput input, CancellationToken cancellationToken);
+
     Task<PlanDraft> PlanAsync(PlanningInput input, CancellationToken cancellationToken);
 
     /// <summary>The model searches by calling the toolbox. What it found is recorded by the toolbox, not trusted from its text.</summary>
@@ -135,6 +152,8 @@ public sealed class UnconfiguredProcurementModel : IProcurementModel
     private ProcurementModelException Fail() => new(ModelFailureKind.NotConfigured, ConfigurationProblem ?? "The procurement agent is not configured.");
 
     public Task<NormalizedRequestDraft> NormalizeAsync(NormalizationInput input, CancellationToken cancellationToken) => throw Fail();
+
+    public Task<AnswerDraft> AnswerAsync(AnswerInput input, CancellationToken cancellationToken) => throw Fail();
 
     public Task<PlanDraft> PlanAsync(PlanningInput input, CancellationToken cancellationToken) => throw Fail();
 

@@ -1,21 +1,28 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useCatalogue } from '../../hooks/useCatalogue';
+import type { Scope } from '../../auth/types';
 import type { Industry } from '../../config/industries';
 import { isConfigured } from '../../config/industries';
 import { productsForIndustry } from '../../utils/catalogue';
 import { CataloguePanel } from '../catalogue/CataloguePanel';
 import { ProductDetail } from '../catalogue/ProductDetail';
 import { ChatWorkspace } from '../chat/ChatWorkspace';
+import { IndustrySelector } from '../industry/IndustrySelector';
 
 interface Props {
   industry: Industry;
   view: 'chat' | 'catalogue';
   /** Only a Requester has the assistant. */
   withChat: boolean;
+  /** Where the signed-in person's role applies: the cost centres to choose from. */
+  scopes: Scope[];
+  onIndustryChange: (industryCode: string) => void;
 }
 
-/** The assistant and the catalogue, side by side on a wide screen. Unchanged since Phase 5, except that some roles only have the catalogue. */
-export function ProcurementWorkspace({ industry, view, withChat }: Props) {
+/** The assistant and the catalogue. Both stay in memory, so a look into the catalogue does not lose the open chat. They share the industry. */
+export function ProcurementWorkspace({ industry, view, withChat, scopes, onIndustryChange }: Props) {
+  const costCentres = useMemo(() => [...new Set(scopes.map((s) => s.costCentreCode).filter((c) => c !== '*'))], [scopes]);
+  const wholeDepartment = scopes.some((s) => s.costCentreCode === '*');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const { state: catalogue, reload } = useCatalogue();
   const data = catalogue.status === 'ready' ? catalogue.data : null;
@@ -24,20 +31,28 @@ export function ProcurementWorkspace({ industry, view, withChat }: Props) {
   const selected = useMemo(() => data?.products.find((p) => p.id === selectedId) ?? null, [data, selectedId]);
   const definitions = useMemo(() => data?.categories.find((c) => c.id === selected?.category.id)?.attributeDefinitions ?? [], [data, selected]);
   const closeDetail = useCallback(() => setSelectedId(null), []);
+  const selector = <IndustrySelector value={industry} onChange={onIndustryChange} />;
 
   return (
-    <>
-      <main className={withChat ? 'workspace' : 'workspace workspace--single'} data-view={view}>
-        {withChat && (
-          <div className="workspace__chat" id="panel-chat" role="tabpanel" aria-labelledby="tab-chat">
-            <ChatWorkspace industry={industry} industryProducts={industryProducts} lookupProducts={data?.products ?? []} onSelectProduct={setSelectedId} />
-          </div>
-        )}
-        <div className="workspace__catalogue" id="panel-catalogue" role="tabpanel" aria-labelledby="tab-catalogue">
-          <CataloguePanel industry={industry} catalogue={catalogue} onReload={reload} onSelectProduct={setSelectedId} />
-        </div>
-      </main>
+    <div className="workspace">
+      {withChat && (
+        <main id="panel-chat" className="workspace__view" tabIndex={-1} hidden={view !== 'chat'}>
+          <ChatWorkspace
+            costCentres={costCentres}
+            wholeDepartment={wholeDepartment}
+            industry={industry}
+            industrySelector={view === 'chat' && selector}
+            industryProducts={industryProducts}
+            lookupProducts={data?.products ?? []}
+            onSelectProduct={setSelectedId}
+            onIndustryChange={onIndustryChange}
+          />
+        </main>
+      )}
+      <div className="workspace__view" hidden={view !== 'catalogue'}>
+        <CataloguePanel industry={industry} industrySelector={view === 'catalogue' && selector} catalogue={catalogue} onReload={reload} onSelectProduct={setSelectedId} />
+      </div>
       {selected && <ProductDetail product={selected} definitions={definitions} onClose={closeDetail} />}
-    </>
+    </div>
   );
 }

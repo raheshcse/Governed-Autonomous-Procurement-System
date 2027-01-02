@@ -170,4 +170,10 @@ public static class SecurityEventTypes
     public const string AccessDenied = "AccessDenied";
     public const string ProcurementRunRequested = "ProcurementRunRequested";
     public const string AgentRunCompleted = "AgentRunCompleted";
+
+    /// <summary>A protected order action was refused because a check on identity, content or signature failed.</summary>
+    public const string OrderSecurityFailure = "OrderSecurityFailure";
+
+    /// <summary>The order evidence ledger could not be trusted or written. Protected actions stop.</summary>
+    public const string EvidenceLedgerFailure = "EvidenceLedgerFailure";
 }

@@ -20,6 +20,15 @@ public class AuditEventConfiguration : IEntityTypeConfiguration<AuditEvent>
         builder.Property(a => a.DecisionId).HasMaxLength(200);
         builder.Property(a => a.LedgerEntryId).HasMaxLength(64);
 
+        builder.Property(a => a.EventId).HasMaxLength(64);
+        builder.Property(a => a.ActorId).HasMaxLength(128);
+        builder.Property(a => a.CorrelationId).HasMaxLength(64);
+        builder.Property(a => a.Category).HasMaxLength(40);
+        builder.Property(a => a.Outcome).HasMaxLength(40);
+        builder.Property(a => a.ReasonCode).HasMaxLength(64);
+        builder.Property(a => a.SnapshotHash).HasMaxLength(64);
+
+        builder.HasIndex(a => a.EventId).IsUnique();
         builder.HasIndex(a => a.OrderId);
         builder.HasIndex(a => a.OccurredAtUtc);
 

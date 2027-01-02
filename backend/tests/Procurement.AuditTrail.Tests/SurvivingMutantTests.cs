@@ -154,19 +154,40 @@ public class SurvivingMutantTests
     public async Task Closing_the_writer_refuses_what_is_still_queued()
     {
         await using var w = new TrailWorld();
-        var writer = w.Writer(new LedgerWriterTests.Broken { After = _ => Thread.Sleep(3000) });
-        var first = w.DecideAsync(writer, total: TimeSpan.FromSeconds(20));
-        while (w.LedgerBytes.Length == 0)
+        var firstId = (await w.DecideAsync(writer: null)).Id;
+        var secondId = (await w.DecideAsync(writer: null)).Id;
+        var first = RegisteredDecision.From(await w.Register().UpdateStatusAsync(firstId, LedgerPersistenceStatus.NotAttempted, LedgerPersistenceStatus.AttemptPending, null, CancellationToken.None))!;
+        var second = RegisteredDecision.From(await w.Register().UpdateStatusAsync(secondId, LedgerPersistenceStatus.NotAttempted, LedgerPersistenceStatus.AttemptPending, null, CancellationToken.None))!;
+        var appendEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var continueAppend = new ManualResetEventSlim();
+        var writer = w.Writer(new LedgerWriterTests.Broken
         {
-            await Task.Delay(10);
+            After = _ =>
+            {
+                appendEntered.TrySetResult();
+                continueAppend.Wait();
+            },
+        });
+
+        try
+        {
+            var firstWrite = writer.WriteAsync(first);
+            await appendEntered.Task;
+
+            // WriteAsync enqueues synchronously while the first append is held by the signal above.
+            var queuedWrite = writer.WriteAsync(second);
+            var closing = writer.DisposeAsync().AsTask();
+            continueAppend.Set();
+            await closing;
+
+            Assert.Equal(LedgerPersistenceStatus.Persisted, (await firstWrite).Status);
+            Assert.Equal((LedgerPersistenceStatus.NotPersisted, AuditReasonCodes.WriterBusy), ((await queuedWrite).Status, (await queuedWrite).ReasonCode));
+        }
+        finally
+        {
+            continueAppend.Set();
         }
 
-        var second = w.DecideAsync(writer, total: TimeSpan.FromSeconds(20));
-        await Task.Delay(1000);
-        await writer.DisposeAsync();
-
-        Assert.Equal(LedgerPersistenceStatus.Persisted, (await first).Status.Persistence);
-        Assert.Equal((LedgerPersistenceStatus.NotPersisted, AuditReasonCodes.WriterBusy), ((await second).Status.Persistence, (await second).Status.ReasonCode));
         Assert.Equal(7, w.Scan().Records.Count);
     }
 

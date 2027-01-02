@@ -1,0 +1,17 @@
+@baseUrl = http://localhost:5000
+
+### First page of verified order ledger events (requires a fully signed-in Auditor session)
+GET {{baseUrl}}/api/audit/ledger-events?take=50
+Accept: application/json
+
+### Filter by order and event type
+GET {{baseUrl}}/api/audit/ledger-events?take=50&orderNumber=PO-000001&eventType=OrderSubmitted
+Accept: application/json
+
+### Continue with the exclusive sequence cursor from nextBeforeSequence
+GET {{baseUrl}}/api/audit/ledger-events?take=50&before=24
+Accept: application/json
+
+### One event with its integrity and governance details
+GET {{baseUrl}}/api/audit/ledger-events/0
+Accept: application/json

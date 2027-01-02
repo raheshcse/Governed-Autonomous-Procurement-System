@@ -29,5 +29,22 @@ public class AuditEvent
     /// <summary>Links this event to a governance decision (later phase).</summary>
     public string? DecisionId { get; set; }
     public string? LedgerEntryId { get; set; }
+
+    // ---- Phase 12: identity, correlation and integrity of order events. Null for rows without them. ----
+
+    public string? EventId { get; set; }
+
+    /// <summary>The account (or system identity) that acted.</summary>
+    public string? ActorId { get; set; }
+
+    /// <summary>Ties together everything one request did.</summary>
+    public string? CorrelationId { get; set; }
+
+    /// <summary>Human action, governance decision, cryptographic verification, system operation or security incident.</summary>
+    public string? Category { get; set; }
+
+    public string? Outcome { get; set; }
+    public string? ReasonCode { get; set; }
+    public string? SnapshotHash { get; set; }
     public int? LedgerSequence { get; set; }
 }

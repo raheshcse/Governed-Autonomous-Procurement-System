@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration.Json;
+using Procurement.Api.Orders;
 using Procurement.Identity;
 using Procurement.Infrastructure.GovernanceAudit;
 using Procurement.Infrastructure.Persistence;
@@ -38,6 +39,9 @@ public static class ProductionSettings
         When(!configuration.GetValue("GovernanceAudit:Ledger:Enabled", false), "CFG_LEDGER_WRITER_OFF");
         When(string.IsNullOrWhiteSpace(configuration["GovernanceAudit:Ledger:VerifierReportPath"]), "CFG_VERIFIER_REPORT_NOT_USED");
         When(string.IsNullOrWhiteSpace(configuration["GovernanceAudit:Incidents:LogPath"]), "CFG_INCIDENT_LOG_OFF");
+        When(string.IsNullOrWhiteSpace(configuration[OrderSettings.LedgerPathKey]), "CFG_ORDER_LEDGER_LOCATION_NOT_SET");
+        When(string.IsNullOrWhiteSpace(configuration[OrderSettings.KeyFolderKey]), "CFG_ORDER_KEY_FOLDER_NOT_SET");
+        When(!CheckpointIsApart(configuration), "CFG_ORDER_CHECKPOINT_NOT_APART");
         When(configuration.GetSection("Logging").AsEnumerable().Any(p => p.Value is not null && p.Key.Contains(":LogLevel:", StringComparison.OrdinalIgnoreCase)
             && (p.Value.Equals("Trace", StringComparison.OrdinalIgnoreCase) || p.Value.Equals("Debug", StringComparison.OrdinalIgnoreCase) || p.Value is "0" or "1")), "CFG_LOGS_TOO_DETAILED");
         When(KeyIsInASettingsFile(configuration), "CFG_API_KEY_IN_SETTINGS_FILE");
@@ -66,6 +70,17 @@ public static class ProductionSettings
         }
 
         OperationalLog.ProductionSettings(logger, codes);
+    }
+
+    /// <summary>
+    /// The checkpoint shows that the end of the order ledger was cut off, so losing or replacing one folder must not take both. This compares folders only: whether they are on
+    /// different disks or belong to different accounts cannot be seen here.
+    /// </summary>
+    private static bool CheckpointIsApart(IConfiguration configuration)
+    {
+        static string Folder(string path) => path.Trim()[..(path.Trim().LastIndexOfAny(['/', '\\']) + 1)]; // the same answer on every system
+        return configuration[OrderSettings.CheckpointPathKey] is { } checkpoint && !string.IsNullOrWhiteSpace(checkpoint)
+            && !string.Equals(Folder(checkpoint), Folder(configuration[OrderSettings.LedgerPathKey] ?? string.Empty), StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>User secrets are a JSON file too, but outside the repository and only for development.</summary>

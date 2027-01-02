@@ -69,7 +69,20 @@ internal static class GovernanceTestData
         EvidenceResult<BudgetAllocationEvidence>.Available(Allocation(p)),
         EvidenceResult<BudgetCommitmentEvidence>.Available(Commitments(p)),
         EvidenceResult<StockOnHandEvidence>.Available(OnHand(p)),
-        EvidenceResult<StockReservationEvidence>.Available(Reservations(p)));
+        EvidenceResult<StockReservationEvidence>.Available(Reservations(p)))
+    {
+        ProposalUse = EvidenceResult<ProposalUseEvidence>.Available(Use(p)),
+    };
+
+    /// <summary>The orders already made from the proposal: none, unless a test names some.</summary>
+    public static ProposalUseEvidence Use(GovernanceProposal p, params string[] otherOrders) => new(Meta(), p.RunId, otherOrders);
+
+    /// <summary>A provider that knows of no order for any proposal.</summary>
+    public sealed class NoOrders : IProposalUseEvidenceProvider
+    {
+        public Task<ProposalUseEvidence?> GetUseAsync(string proposalId, CancellationToken cancellationToken) =>
+            Task.FromResult<ProposalUseEvidence?>(new(Meta(), proposalId, []));
+    }
 
     /// <summary>A candidate sealed from the proposal. Evidence defaults to fully valid.</summary>
     public static GovernanceCandidate Candidate(GovernanceProposal? proposal = null, GovernanceEvidenceBundle? bundle = null, DateTimeOffset? now = null)

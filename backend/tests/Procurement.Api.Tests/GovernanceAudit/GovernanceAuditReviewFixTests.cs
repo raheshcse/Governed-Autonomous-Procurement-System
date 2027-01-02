@@ -35,12 +35,12 @@ public class GovernanceAuditReviewFixTests
         Assert.Null(AuditRecordBuilder.CheckValue("evaluatedAt", "2026-12-23T01:02:03.1234567Z"));
 
     [Fact]
-    public void A_run_id_that_breaks_the_value_rules_is_not_stored_in_the_register_and_the_template_is_not_trusted()
+    public async Task A_run_id_that_breaks_the_value_rules_is_not_stored_in_the_register_and_the_template_is_not_trusted()
     {
         var register = new FakeRegister();
-        var input = InputAsync("bad run id with spaces\n").GetAwaiter().GetResult();
+        var input = await InputAsync("bad run id with spaces\n");
 
-        var status = Recorder(register).RecordAsync(input).GetAwaiter().GetResult();
+        var status = await Recorder(register).RecordAsync(input);
 
         var row = Assert.Single(register.Rows);
         Assert.Null(row.RunId);

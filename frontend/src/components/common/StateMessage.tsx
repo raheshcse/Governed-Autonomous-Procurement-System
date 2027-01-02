@@ -27,3 +27,17 @@ export function StateMessage({ kind, title, children, onRetry }: Props) {
     </div>
   );
 }
+
+/** What useLoad gave: the content, or why it is not there. */
+export function Loaded<T>({ from, loading, failed, children }: { from: { data: T | null; error: string | null; reload: () => void }; loading: string; failed: string; children: (data: T) => ReactNode }) {
+  return (
+    <>
+      {from.error && (
+        <StateMessage kind="error" title={failed} onRetry={from.reload}>
+          {from.error}
+        </StateMessage>
+      )}
+      {from.data !== null ? children(from.data) : !from.error && <StateMessage kind="loading" title={loading} />}
+    </>
+  );
+}

@@ -22,11 +22,11 @@ public sealed class AccessTests : IDisposable
     // ---------- roles ----------
 
     [Theory]
-    [InlineData(HumanRoles.Administrator, 403, 403, 200, 403)]
-    [InlineData(HumanRoles.Requester, 200, 200, 403, 403)]
-    [InlineData(HumanRoles.Approver, 200, 403, 403, 403)]
-    [InlineData(HumanRoles.Auditor, 200, 403, 403, 200)]
-    public async Task Each_role_reaches_only_its_own_functions(string role, int catalogue, int run, int accounts, int events)
+    [InlineData(HumanRoles.Administrator, 403, 403, 200, 403, 403)]
+    [InlineData(HumanRoles.Requester, 200, 200, 403, 403, 403)]
+    [InlineData(HumanRoles.Approver, 200, 403, 403, 403, 403)]
+    [InlineData(HumanRoles.Auditor, 200, 403, 403, 200, 200)]
+    public async Task Each_role_reaches_only_its_own_functions(string role, int catalogue, int run, int accounts, int events, int ledgerEvents)
     {
         using var b = await _w.SignedInAsync(role);
 
@@ -34,10 +34,13 @@ public sealed class AccessTests : IDisposable
         Assert.Equal(run, (int)(await b.PostAsync("/api/procurement/runs", Run)).Status);
         Assert.Equal(accounts, (int)await b.StatusAsync("/api/admin/accounts"));
         Assert.Equal(events, (int)await b.StatusAsync("/api/audit/security-events"));
+        Assert.Equal(ledgerEvents, (int)await b.StatusAsync("/api/audit/ledger-events"));
         Assert.Contains(await _w.EventsAsync($"{role.ToLowerInvariant()}@example.test"), e => e.StartsWith("AccessDenied:", StringComparison.Ordinal));
     }
 
     private static readonly string[] Readers = [HumanRoles.Requester, HumanRoles.Approver, HumanRoles.Auditor]; // the Administrator manages accounts and takes no part in procurement
+
+    private static readonly string[] Everyone = [HumanRoles.Administrator, HumanRoles.Requester, HumanRoles.Approver, HumanRoles.Auditor];
 
     /// <summary>Every endpoint that a completely signed-in person can meet, and the roles that may use it. A new endpoint without a line here fails the test.</summary>
     private static readonly Dictionary<string, string[]> WhoMayUse = new()
@@ -46,12 +49,29 @@ public sealed class AccessTests : IDisposable
         ["GET api/suppliers"] = Readers, ["GET api/suppliers/{id:int}"] = Readers,
         ["GET api/categories"] = Readers, ["GET api/categories/{id:int}"] = Readers,
         ["POST api/procurement/runs"] = [HumanRoles.Requester],
-        ["GET api/audit/security-events"] = [HumanRoles.Auditor],
+        ["GET api/audit/security-events"] = [HumanRoles.Auditor], ["GET api/audit/security-events/summary"] = [HumanRoles.Auditor],
+        ["GET api/audit/ledger-events"] = [HumanRoles.Auditor], ["GET api/audit/ledger-events/{sequence:int}"] = [HumanRoles.Auditor],
+        ["GET api/assistant/conversations"] = [HumanRoles.Requester],
+        ["POST api/assistant/conversations"] = [HumanRoles.Requester],
+        ["GET api/assistant/conversations/{conversationId}"] = [HumanRoles.Requester],
+        ["POST api/assistant/conversations/{conversationId}/offline-turns"] = [HumanRoles.Requester],
+        ["DELETE api/assistant/conversations/{conversationId}"] = [HumanRoles.Requester],
+        ["DELETE api/assistant/conversations"] = [HumanRoles.Requester],
         ["GET api/admin/accounts"] = [HumanRoles.Administrator], ["POST api/admin/accounts"] = [HumanRoles.Administrator],
         ["PUT api/admin/accounts/{id}/role"] = [HumanRoles.Administrator], ["POST api/admin/accounts/{id}/scopes"] = [HumanRoles.Administrator],
         ["POST api/admin/accounts/{id}/scopes/remove"] = [HumanRoles.Administrator], ["POST api/admin/accounts/{id}/disable"] = [HumanRoles.Administrator],
         ["POST api/admin/accounts/{id}/enable"] = [HumanRoles.Administrator], ["POST api/admin/accounts/{id}/unlock"] = [HumanRoles.Administrator],
         ["POST api/admin/accounts/{id}/end-sessions"] = [HumanRoles.Administrator],
+        // Orders (Phases 11 and 12). The Administrator may look at the progress of orders, and do nothing to them.
+        ["GET api/orders"] = Everyone, ["GET api/orders/{id:int}"] = Everyone, ["GET api/orders/overview"] = Everyone,
+        // The rules and their results. Single checks of orders are only in the Auditor's answer: see GovernanceCentreTests.
+        ["GET api/governance"] = [HumanRoles.Administrator, HumanRoles.Auditor],
+        ["POST api/orders"] = [HumanRoles.Requester], ["POST api/orders/{id:int}/evaluate"] = [HumanRoles.Requester],
+        ["POST api/orders/{id:int}/execute"] = [HumanRoles.Requester], ["POST api/orders/{id:int}/cancel"] = [HumanRoles.Requester],
+        ["POST api/orders/{id:int}/review"] = [HumanRoles.Approver], ["POST api/orders/{id:int}/approve"] = [HumanRoles.Approver], ["POST api/orders/{id:int}/reject"] = [HumanRoles.Approver],
+        ["GET api/orders/{id:int}/evidence"] = [HumanRoles.Auditor],
+        ["GET api/recommendations"] = [HumanRoles.Requester],
+        ["GET api/audit/compliance-report"] = [HumanRoles.Auditor],
     };
 
     /// <summary>The login's own endpoints and the two health checks: they depend on the step of the login, not on the role, and have their own tests.</summary>
@@ -119,7 +139,7 @@ public sealed class AccessTests : IDisposable
         Assert.True(changing.Count >= 9, changing.Count.ToString());
         foreach (var e in changing)
         {
-            var path = "/" + e.RoutePattern.RawText!.Replace("{id}", "1");
+            var path = "/" + System.Text.RegularExpressions.Regex.Replace(e.RoutePattern.RawText!, @"\{[^}]+\}", "1");
             Assert.True((await b.SendAsync(new HttpMethod(e.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods[0]), path)).Status == HttpStatusCode.Forbidden, path);
         }
     }
@@ -443,7 +463,7 @@ public sealed class AccessTests : IDisposable
         var (status, json) = await b.PostAsync("/api/procurement/runs", new { message = "10 reams of A4 copy paper", industryCode = "general" }); // no cost centre: no budget evidence
 
         Assert.Equal(HttpStatusCode.OK, status);
-        var governance = json.GetProperty("governance");
+        var governance = (await RecordedRun.WithAsync(_w.Services, json)).GetProperty("governance");
         Assert.False(governance.GetProperty("cleared").GetBoolean());
         Assert.Equal(6, governance.GetProperty("conditions").GetArrayLength());
         Assert.False(governance.GetProperty("procurementApproved").GetBoolean());

@@ -278,6 +278,8 @@ public class DatabaseFoundationTests : IDisposable
         {
             var order = TestData.Order();
             context.Orders.Add(order);
+            // A message belongs to a saved conversation, so the conversation comes first.
+            context.AssistantConversations.Add(new AssistantConversation { Id = "conv-1", OwnerUserId = "user-1", CreatedAtUtc = DateTime.UtcNow, LastUpdatedAtUtc = DateTime.UtcNow });
             context.SaveChanges();
 
             context.ChatMessages.Add(new ChatMessage

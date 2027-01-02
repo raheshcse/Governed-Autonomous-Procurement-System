@@ -101,7 +101,7 @@ internal sealed class GovernedHost(TrailWorld world, bool writer = true, Action<
         client.Timeout = Generous;
         var response = await client.PostAsJsonAsync("/api/procurement/runs", body ?? Body());
         var text = await response.Content.ReadAsStringAsync();
-        return (response.StatusCode, text.Length > 0 ? JsonDocument.Parse(text).RootElement.Clone() : default, text);
+        return (response.StatusCode, text.Length > 0 ? await RecordedRun.WithAsync(Services, JsonDocument.Parse(text).RootElement.Clone()) : default, text);
     }
 
     public async Task<Governed> RunAsync(object? body = null)

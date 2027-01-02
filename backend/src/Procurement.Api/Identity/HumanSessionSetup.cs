@@ -120,6 +120,10 @@ public static class HumanSessionSetup
             {
                 http.Response.OnStarting(() =>
                 {
+                    // The API answers with data, never with a page: nothing of it may be shown in a frame, guessed to be a script, or run.
+                    http.Response.Headers.XContentTypeOptions = "nosniff";
+                    http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'";
+                    http.Response.Headers["Referrer-Policy"] = "no-referrer";
                     if (http.Response.Headers.CacheControl.Count == 0)
                     {
                         http.Response.Headers.CacheControl = "no-store"; // answers depend on who asks

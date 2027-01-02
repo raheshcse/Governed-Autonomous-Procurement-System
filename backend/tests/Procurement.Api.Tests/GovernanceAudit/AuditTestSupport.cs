@@ -11,7 +11,7 @@ using Procurement.Governance.Specifications;
 namespace Procurement.Api.Tests.GovernanceAudit;
 
 /// <summary>Fictional evidence for every governance condition. Defaults give an ALLOWED decision for the fake catalogue's first product.</summary>
-public sealed class FakeEvidence : ISupplierEvidenceProvider, IProductRelevanceEvaluator, IBudgetEvidenceProvider, IStockEvidenceProvider
+public sealed class FakeEvidence : ISupplierEvidenceProvider, IProductRelevanceEvaluator, IBudgetEvidenceProvider, IStockEvidenceProvider, IProposalUseEvidenceProvider
 {
     public SupplierComplianceStatus SupplierStatus { get; set; } = SupplierComplianceStatus.Approved;
 
@@ -55,11 +55,14 @@ public sealed class FakeEvidence : ISupplierEvidenceProvider, IProductRelevanceE
     public Task<StockReservationEvidence?> GetReservationsAsync(int supplierId, int productId, CancellationToken cancellationToken) =>
         Task.FromResult<StockReservationEvidence?>(new(Meta(), supplierId, productId, 5, "each"));
 
+    public Task<ProposalUseEvidence?> GetUseAsync(string proposalId, CancellationToken cancellationToken) =>
+        Task.FromResult<ProposalUseEvidence?>(new(Meta(), proposalId, []));
+
     public async Task<ProcurementGovernanceService> ServiceAsync(GovernancePolicyOptions? options = null)
     {
         options ??= new GovernancePolicyOptions();
         var spec = await ProcurementGovernanceSpecification.CreateActivatedAsync(options);
-        var collector = new GovernanceEvidenceCollector(new SystemGovernanceClock(), this, this, this, this);
+        var collector = new GovernanceEvidenceCollector(new SystemGovernanceClock(), this, this, this, this, this);
         return new ProcurementGovernanceService(spec, options, collector);
     }
 }

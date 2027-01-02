@@ -124,7 +124,7 @@ async function problemMessage(response: Response): Promise<string> {
 }
 
 /** Accounts and sign-in: a changing request whose refusals carry a code and a text that is written for users. */
-export async function command<T = void>(path: string, body: unknown, method: 'POST' | 'PUT' = 'POST'): Promise<T> {
+export async function command<T = void>(path: string, body: unknown, method: 'POST' | 'PUT' | 'DELETE' = 'POST'): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
@@ -140,9 +140,40 @@ export async function command<T = void>(path: string, body: unknown, method: 'PO
     await noticeSession(response);
     if (response.status === 429) throw new ApiError('Too many attempts. Please wait a minute and try again.', 429);
     const { code, detail } = await problemOf(response);
-    throw new ApiError(response.status < 500 && detail ? detail : 'The request could not be completed. Please try again.', response.status, code);
+    // A 503 with a code is one of the server's own "stopped on purpose" answers (for example: the evidence cannot be recorded), and says why.
+    const written = response.status < 500 || (response.status === 503 && code !== null);
+    const fallback = response.status === 404
+      ? 'The requested API endpoint or resource was not found (HTTP 404).'
+      : response.status >= 500
+        ? `The request could not be completed (HTTP ${response.status}). Please try again.`
+        : 'The request could not be completed. Please try again.';
+    throw new ApiError(written && detail ? detail : fallback, response.status, code);
   }
 
   const text = await response.text();
   return (text ? JSON.parse(text) : undefined) as T;
+}
+
+/** Reads something whose refusals carry a text that is written for users (orders, evidence, reports). */
+export async function query<T>(path: string, signal?: AbortSignal): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { headers: { Accept: 'application/json' }, signal });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    throw new ApiError('Could not reach the server. Please try again.');
+  }
+
+  if (!response.ok) {
+    await noticeSession(response);
+    const { code, detail } = await problemOf(response);
+    if (response.status === 403) throw new ApiError('Your account is not allowed to see this.', 403, code);
+    throw new ApiError(detail && (response.status < 500 || code !== null) ? detail : 'This could not be loaded. Please try again.', response.status, code);
+  }
+
+  try {
+    return (await response.json()) as T;
+  } catch {
+    throw new ApiError('The server returned a response that could not be read.', response.status);
+  }
 }

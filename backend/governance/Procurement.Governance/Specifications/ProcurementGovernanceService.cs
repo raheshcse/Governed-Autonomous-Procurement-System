@@ -222,6 +222,7 @@ public sealed class ProcurementGovernanceService
         Item("budget_commitments", bundle.BudgetCommitments.IsAvailable, bundle.BudgetCommitments.UnavailableReason),
         Item("stock_on_hand", bundle.StockOnHand.IsAvailable, bundle.StockOnHand.UnavailableReason),
         Item("stock_reservations", bundle.StockReservations.IsAvailable, bundle.StockReservations.UnavailableReason),
+        Item("proposal_use", bundle.ProposalUse.IsAvailable, bundle.ProposalUse.UnavailableReason),
     };
 
     private static GovernanceEvidenceAvailability Item(string name, bool available, string? reason) => new(name, available, available ? null : reason);

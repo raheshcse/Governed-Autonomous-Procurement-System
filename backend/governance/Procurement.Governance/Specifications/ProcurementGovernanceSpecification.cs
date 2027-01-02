@@ -20,8 +20,8 @@ public static class ProcurementGovernanceSpecification
     /// <summary>The specification name.</summary>
     public const string Name = "Procurement Governance Specification";
 
-    /// <summary>The specification version.</summary>
-    public const string SpecificationVersion = "1.0.0";
+    /// <summary>The specification version. 1.1.0: INV-03 also refuses a proposal that already has a purchase order. Decisions made before keep the version they were made with.</summary>
+    public const string SpecificationVersion = "1.1.0";
 
     /// <summary>The governance key (identity) of this specification.</summary>
     public const string GovernanceKey = "procurement-governance";
@@ -76,7 +76,7 @@ public static class ProcurementGovernanceSpecification
                 Rule(relevance.Evaluate)),
             new Invariant(
                 GovernancePolicyNames.ProposalIntegrity,
-                "The proposal content must be unchanged since evaluation began (canonical SHA-256 hash).",
+                "The proposal content must be unchanged since evaluation began (canonical SHA-256 hash), and one proposal may be used for one purchase order only.",
                 Rule(integrity.Evaluate)),
             new Invariant(
                 GovernancePolicyNames.DataValidity,

@@ -1,0 +1,47 @@
+@baseUrl = http://localhost:5000
+@conversationId = replace-with-created-conversation-id
+
+### List the signed-in Requester's conversations
+GET {{baseUrl}}/api/assistant/conversations?take=50&skip=0
+
+### Create a conversation
+POST {{baseUrl}}/api/assistant/conversations
+Content-Type: application/json
+
+{
+  "industryCode": "general"
+}
+
+### Start an agent turn in that conversation
+POST {{baseUrl}}/api/procurement/runs
+Content-Type: application/json
+
+{
+  "message": "I need 10 boxes of face masks",
+  "industryCode": "general",
+  "conversationId": "{{conversationId}}",
+  "clientMessageId": "turn-20261228-00000001"
+}
+
+### Reopen the conversation and read its latest messages
+GET {{baseUrl}}/api/assistant/conversations/{{conversationId}}?take=100
+
+### Save one completed local offline-demo turn
+POST {{baseUrl}}/api/assistant/conversations/{{conversationId}}/offline-turns
+Content-Type: application/json
+
+{
+  "clientMessageId": "offline-20261228-0000001",
+  "userMessage": "Show me office paper",
+  "assistantMessage": "Catalogue-only demonstration: matching products are listed below.",
+  "matchedProductIds": [1]
+}
+
+### Delete one conversation and its messages
+DELETE {{baseUrl}}/api/assistant/conversations/{{conversationId}}
+
+### Permanently clear only the signed-in Requester's chat history
+DELETE {{baseUrl}}/api/assistant/conversations
+Content-Type: application/json
+
+{}

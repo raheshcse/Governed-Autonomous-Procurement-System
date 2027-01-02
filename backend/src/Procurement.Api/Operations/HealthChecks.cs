@@ -30,6 +30,7 @@ public static class OperationalHealth
 
     public static IServiceCollection AddOperationalHealth(this IServiceCollection services)
     {
+        services.AddSingleton<OrderEvidenceHealth>();
         services.AddHealthChecks()
             .AddCheck<ProcurementDatabaseCheck>("procurement-database", HealthStatus.Unhealthy, timeout: CheckLimit)
             .AddCheck<IdentityDatabaseCheck>("identity-database", HealthStatus.Unhealthy, timeout: CheckLimit)
@@ -37,6 +38,7 @@ public static class OperationalHealth
             .AddCheck<ModelCheck>("procurement-agent", HealthStatus.Degraded, timeout: CheckLimit)
             .AddCheck<AuditRegisterCheck>("audit-register", HealthStatus.Degraded, timeout: CheckLimit)
             .AddCheck<AuditLedgerCheck>("audit-ledger", HealthStatus.Degraded, timeout: CheckLimit)
+            .AddCheck<OrderEvidenceCheck>("order-evidence", HealthStatus.Degraded, timeout: CheckLimit)
             .AddCheck<IncidentLogCheck>("audit-incidents", HealthStatus.Degraded, timeout: CheckLimit);
         return services;
     }
@@ -160,6 +162,59 @@ internal sealed class AuditLedgerCheck(IConfiguration configuration) : IHealthCh
         {
             return AuditReasonCodes.LedgerQuarantined; // the writer treats a custody file that cannot be read in the same way
         }
+    }
+}
+
+/// <summary>
+/// The order evidence ledger is checked completely (chain, signed checkpoint, highest known sequence), because without it every submission, approval and execution stops.
+/// The address is open to monitoring without a sign-in, so one result is kept for a short time: asking often does not make the server read the file often.
+/// </summary>
+public sealed class OrderEvidenceHealth(TimeProvider time)
+{
+    public static readonly TimeSpan KeepFor = TimeSpan.FromSeconds(30);
+
+    private readonly SemaphoreSlim _turn = new(1, 1);
+    private (DateTimeOffset At, string? Problem)? _last;
+
+    public async Task<string?> ProblemAsync(Func<Task<string?>> check, CancellationToken cancellationToken)
+    {
+        await _turn.WaitAsync(cancellationToken);
+        try
+        {
+            if (_last is not { } last || time.GetUtcNow() - last.At >= KeepFor || time.GetUtcNow() < last.At)
+            {
+                last = (time.GetUtcNow(), await check());
+                _last = last;
+            }
+
+            return last.Problem;
+        }
+        finally
+        {
+            _turn.Release();
+        }
+    }
+}
+
+internal sealed class OrderEvidenceCheck(ProcurementDbContext db, OrderEvidenceLedger ledger, OrderEvidenceHealth health) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        var problem = await health.ProblemAsync(async () =>
+        {
+            if (!await db.Database.CanConnectAsync(cancellationToken))
+            {
+                return "DATABASE_UNAVAILABLE"; // a query would create a missing database file
+            }
+
+            var highest = await db.AuditEvents.MaxAsync(e => (int?)e.LedgerSequence, cancellationToken);
+            return (await ledger.ReadAsync([], highest, cancellationToken)).Verification.Problem;
+        }, cancellationToken);
+        return problem switch
+        {
+            null or OrderLedgerCodes.NothingRecorded => HealthCheckResult.Healthy(), // before the first order there is nothing that could be wrong
+            _ => OperationalHealth.Problem(context, "ORDER_" + problem),
+        };
     }
 }
 

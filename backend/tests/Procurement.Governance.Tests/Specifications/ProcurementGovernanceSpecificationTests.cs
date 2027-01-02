@@ -14,7 +14,7 @@ public class ProcurementGovernanceSpecificationTests
     {
         var spec = Spec();
         Assert.Equal("Procurement Governance Specification", spec.Name);
-        Assert.Equal("1.0.0", spec.Version);
+        Assert.Equal("1.1.0", spec.Version); // 1.1.0: INV-03 also covers the use of a proposal for one order only
         Assert.Equal("procurement-governance", ProcurementGovernanceSpecification.GovernanceKey);
     }
 
